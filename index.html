@@ -2,127 +2,362 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0c181b">
-  <meta name="description" content="Play real four-dimensional chess. Six familiar pieces, four independent spatial axes, and fixed rules. Play the computer or a friend on the same device.">
-  <title>4D-Chess · Philosophy of Intelligence</title>
-  <link rel="stylesheet" href="./styles.css?v=tabletop-1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1519">
+  <meta name="description" content="Play tactile four-dimensional chess on an interactive 3D chessboard. Six sculpted pieces, four independent spatial axes, and fixed rules.">
+  <meta property="og:title" content="4D Chess — Four-Dimensional Tactile Chessboard">
+  <meta property="og:description" content="Four spatial dimensions, 256 simultaneously observable squares, sculpted 3D pieces, and fixed rules.">
+  <title>4D Chess — Four-Dimensional Tactile Chessboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
-  <a class="skip-link" href="#board-region">Skip to chessboard</a>
-  <header class="site-header">
-    <div class="brand-group"><a class="brand" href="/" aria-label="Philosophy of Intelligence home"><svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M7 12 25 4 42 14 42 34 24 44 7 33Z M7 12 24 23 42 14 M24 23 24 44 M15 17 25 12 35 18 35 29 24 35 15 29Z M15 17 24 24 35 18 M24 24 24 35" stroke="currentColor" stroke-width="1.4"/></svg><span>Philosophy of Intelligence</span></a><span class="nav-divider" aria-hidden="true">/</span><a class="back-link" href="/games/">Games</a></div>
-    <button class="quiet-button" id="guide-button"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2.2-6-2.4-9-1v14c3-1.4 6-1.2 9 1 3-2.2 6-2.4 9-1V5c-3-1.4-6-1.2-9 1Zm0 0v14"/></svg> How to play</button>
-  </header>
+<body data-state="title">
+  <!-- Full-viewport 3D WebGL stage (100% unobstructed center) -->
+  <div id="stage-3d" class="stage-3d" aria-label="Three-dimensional four-dimensional chessboard viewport"></div>
 
-  <main>
-    <section class="introduction" aria-labelledby="page-title">
-      <h1 id="page-title">4D <em>Chess</em></h1>
-      <p class="intro-copy">Four spatial dimensions<span aria-hidden="true"> / </span><span>256 squares</span></p>
-    </section>
+  <!-- Optional 2D Plane Atlas full-bleed view -->
+  <section id="atlas-stage" class="atlas-stage" hidden aria-label="Sixteen connected chess planes">
+    <div id="boards" class="boards" role="group" aria-label="Sixteen 4 by 4 chess planes"></div>
+  </section>
 
-    <div class="workspace">
-      <section class="board-panel is-tabletop" id="board-region" aria-label="Four-dimensional chessboard">
-        <div class="board-toolbar">
-          <div class="view-toggle" role="group" aria-label="Board view">
-            <button type="button" id="tabletop-button" title="All 16 physical chessboards" aria-pressed="true"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 6-3 6 3-6 3-6-3Zm8 5 6-3 6 3-6 3-6-3ZM2 12l6 3 3-1.5M10 17l6 3 6-3M6 4l2-1 6 3m-2 6 4-2 6 3"/></svg>Tabletop</button>
-            <button type="button" id="spatial-button" title="Enlarge one 3D stack" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z M3 11l9 5 9-5 M3 16l9 5 9-5"/></svg>Close-up</button>
-            <button type="button" id="overview-button" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Plane atlas</button>
-            <button type="button" id="focus-button" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><path d="M9 9h6v6H9z"/></svg>Focus</button>
+  <!-- Title Screen Overlay (Asymmetric Negative-Space Hero Lockup over Live 3D Board) -->
+  <section id="title-overlay" class="title-overlay" aria-labelledby="title-heading">
+    <div class="title-panel">
+      <svg class="title-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path d="M10 18 32 6 54 18 54 46 32 58 10 46Z" stroke="#e4c27d" stroke-width="1.5"/>
+        <path d="M10 18 32 30 54 18 M32 30 32 58" stroke="#e4c27d" stroke-width="1.2" opacity="0.72"/>
+        <path d="M21 24 32 18 43 24 43 38 32 44 21 38Z" stroke="#85cbc0" stroke-width="1.4"/>
+        <path d="M21 24 32 30 43 24 M32 30 32 44" stroke="#85cbc0" stroke-width="1.1" opacity="0.8"/>
+        <path d="M10 18 21 24 M54 18 43 24 M32 6 32 18 M32 58 32 44 M10 46 21 38 M54 46 43 38" stroke="#e4c27d" stroke-width="0.9" opacity="0.45"/>
+      </svg>
+      <h1 id="title-heading">4D <em>Chess</em></h1>
+      <p class="title-meta">Four spatial dimensions <span aria-hidden="true">·</span> 256 observable squares <span aria-hidden="true">·</span> Fixed rules</p>
+      <div class="title-actions">
+        <button type="button" id="start-play-btn" class="primary-button" data-start="true">Play match</button>
+        <button type="button" id="title-practice-btn" class="ghost-button">Practice</button>
+        <button type="button" id="title-guide-btn" class="ghost-button">How to play</button>
+      </div>
+    </div>
+    <p class="title-hint">Drag pieces across all 4 dimensions · Drag empty space to orbit · Pinch or scroll to zoom · Enter to start</p>
+  </section>
+
+  <!-- Playing HUD (pointer-events: none wrapper, world-matched obsidian & brushed brass) -->
+  <div id="hud-layer" class="hud-layer" hidden>
+    <!-- Top-Left Minimal Turn & Live 4D Coordinate Cluster -->
+    <div class="hud-top-left">
+      <div class="status-cluster">
+        <span id="turn-token" class="turn-token white" aria-hidden="true"></span>
+        <div class="status-text">
+          <div class="status-line">
+            <strong id="status-heading">White to move</strong>
+            <span class="sep" aria-hidden="true">·</span>
+            <span id="move-count" class="mono-num">Turn 1</span>
           </div>
-          <div class="axis-controls"><label class="projection-label">Floor axes <select id="projection" aria-label="Axes shown inside each board"><option value="01">X · Y</option><option value="02">X · Z</option><option value="03">X · W</option><option value="12">Y · Z</option><option value="13">Y · W</option><option value="23">Z · W</option></select></label>
-            <button id="flip-button" class="icon-button" title="Reverse board orientation" aria-label="Reverse board orientation"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></button>
-            <button type="button" id="tabletop-expand" class="board-expand" title="Expand board" aria-label="Expand board" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m-1.5-4.5-6 6M10 20H4v-6m1.5 4.5 6-6"/></svg><span id="tabletop-expand-label">Expand</span></button>
+          <p id="spatial-readout" class="readout-line">Drag a piece to any board, or tap to select.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Center Contextual Banner (Review / Practice only when active) -->
+    <div class="hud-top-center">
+      <div id="review-banner" class="context-banner" hidden>
+        <span id="review-label">Reviewing position</span>
+        <button type="button" id="live-button" class="text-action">Return to game</button>
+      </div>
+      <div id="lesson-banner" class="context-banner lesson" hidden>
+        <div class="lesson-copy">
+          <strong id="lesson-title"></strong>
+          <span id="lesson-goal"></span>
+        </div>
+        <button type="button" id="exit-lesson" class="text-action">Back to match</button>
+      </div>
+    </div>
+
+    <!-- Top-Right Compact Utility Controls -->
+    <div class="hud-top-right">
+      <button type="button" id="hud-practice-btn" class="hud-btn" title="Practice positions">Practice</button>
+      <button type="button" id="guide-button" class="hud-btn" title="How to play">Rules</button>
+      <button type="button" id="drawer-toggle-btn" class="hud-btn" aria-expanded="false" aria-controls="match-drawer" title="Match history and settings">Match</button>
+      <button type="button" id="pause-button" class="hud-icon-btn" aria-label="Open menu" title="Menu (Esc)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+
+    <!-- Collapsible Bottom Control Dock (Zero Center Viewport Occlusion) -->
+    <div id="bottom-dock-wrap" class="bottom-dock-wrap">
+      <button type="button" id="dock-collapse-btn" class="dock-collapse-tab" aria-expanded="true" aria-controls="control-dock" title="Hide or show controls (H)">
+        <span id="dock-collapse-label">▾ Hide controls</span>
+      </button>
+      <div id="control-dock" class="control-dock" role="toolbar" aria-label="Board controls">
+        <div class="segmented" role="group" aria-label="Board architecture">
+          <button type="button" id="view-towers" aria-pressed="true" title="Four 3D crystal towers (4 × 4 × 4 × 4)">Towers</button>
+          <button type="button" id="view-tabletop" aria-pressed="false" title="Grand terraced walnut tabletop">Table</button>
+          <button type="button" id="view-atlas" aria-pressed="false" title="Flat 16-plane coordinate atlas">Atlas</button>
+        </div>
+
+        <span class="dock-sep" aria-hidden="true"></span>
+
+        <label class="dock-slider" id="spread-control">
+          <span>Spread</span>
+          <input type="range" id="deck-spread" min="1.15" max="2.60" step="0.05" value="1.85" aria-label="Vertical spacing between Z crystal decks">
+        </label>
+
+        <label class="dock-select">
+          <span class="sr-only">Floor axes</span>
+          <select id="projection" aria-label="Axes shown inside each board">
+            <option value="01">Axes X · Y</option>
+            <option value="02">Axes X · Z</option>
+            <option value="03">Axes X · W</option>
+            <option value="12">Axes Y · Z</option>
+            <option value="13">Axes Y · W</option>
+            <option value="23">Axes Z · W</option>
+          </select>
+        </label>
+
+        <span class="dock-sep" aria-hidden="true"></span>
+
+        <button type="button" id="sightlines-btn" class="dock-btn" aria-pressed="true" title="Toggle 4D sightline beams">Sightlines</button>
+        <button type="button" id="flip-button" class="dock-icon-btn" aria-label="Flip board orientation" title="Flip board">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>
+        </button>
+        <button type="button" id="spatial-reset" class="dock-btn" title="Reset camera to fit all 256 squares">Fit</button>
+        <button type="button" id="undo-button" class="dock-btn" title="Undo last turn">Undo</button>
+        <button type="button" id="sound-button" class="dock-icon-btn" aria-pressed="true" aria-label="Toggle sound" title="Sound (M)">
+          <svg id="sound-icon-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"/></svg>
+          <svg id="sound-icon-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6m0-6 6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Match, History & Settings Drawer (Off-screen by default) -->
+  <aside id="match-drawer" class="match-drawer" aria-label="Match details and history" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawer-mode-label">Play the Computer</h2>
+        <p id="status-detail" class="drawer-sub">Your move. Take your time.</p>
+      </div>
+      <button type="button" id="drawer-close-btn" class="close-button" aria-label="Close match panel">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="drawer-section">
+        <div class="players-row">
+          <div>
+            <span class="meta-label">White</span>
+            <strong id="white-player">You</strong>
+            <div id="white-captures" class="captured-pieces" aria-label="Pieces captured by White"></div>
+          </div>
+          <div class="right-align">
+            <span class="meta-label">Black</span>
+            <strong id="black-player">Computer</strong>
+            <div id="black-captures" class="captured-pieces" aria-label="Pieces captured by Black"></div>
           </div>
         </div>
-        <div class="board-orientation"><p id="orientation-text"></p><span id="board-turn" class="board-turn" aria-hidden="true">White to move</span></div>
-        <div id="review-banner" class="review-banner" hidden><span id="review-label"></span><button id="live-button">Return to game →</button></div>
-        <div id="lesson-banner" class="lesson-banner" hidden><div><span class="eyebrow">OPTIONAL PRACTICE</span><h2 id="lesson-title"></h2><p id="lesson-goal"></p></div><button id="exit-lesson" class="quiet-button">Back to game</button></div>
-        <div id="spatial-container" class="spatial-container">
-          <div class="spatial-stage">
-            <canvas id="spatial-canvas" tabindex="0" role="application" aria-label="Interactive three-dimensional chessboard" aria-describedby="tabletop-instructions spatial-readout">Use Plane atlas or Focus to play with individual square buttons.</canvas>
-          </div>
-          <div class="spatial-instrument">
-            <div class="spatial-inspection">
-              <canvas id="tabletop-loupe" width="116" height="116" aria-hidden="true" hidden></canvas>
-              <p id="spatial-readout" class="spatial-readout">Drag a piece directly to its destination on any board.</p>
-            </div>
-            <div class="camera-controls" role="group" aria-label="Camera controls">
-              <details class="pan-menu"><summary title="Pan camera" aria-label="Pan camera"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg><span>Pan</span></summary>
-                <div class="pan-pad" role="group" aria-label="Pan camera direction">
-                  <button type="button" data-pan="up" title="Pan camera up" aria-label="Pan camera up">↑</button>
-                  <button type="button" data-pan="left" title="Pan camera left" aria-label="Pan camera left">←</button>
-                  <button type="button" data-pan="right" title="Pan camera right" aria-label="Pan camera right">→</button>
-                  <button type="button" data-pan="down" title="Pan camera down" aria-label="Pan camera down">↓</button>
-                </div>
-              </details>
-              <span class="control-divider pan-divider" aria-hidden="true"></span>
-              <button type="button" id="spatial-left" aria-label="Rotate camera left" title="Rotate left"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7v5h5M4 12c.6-4.2 4-7 8.2-7 4.7 0 8.3 3 8.3 7s-3.6 7-8.3 7c-2.6 0-4.8-.9-6.4-2.5"/></svg></button>
-              <button type="button" id="spatial-right" aria-label="Rotate camera right" title="Rotate right"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5m5 0c-.6-4.2-4-7-8.2-7-4.7 0-8.3 3-8.3 7s3.6 7 8.3 7c2.6 0 4.8-.9 6.4-2.5"/></svg></button>
-              <span class="control-divider" aria-hidden="true"></span>
-              <button type="button" id="spatial-zoom-out" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button>
-              <button type="button" id="spatial-zoom-in" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7v14"/></svg></button>
-              <button type="button" id="spatial-reset" aria-label="Fit board to view" title="Fit board to view"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="m12 8 4 4-4 4-4-4 4-4Z"/></svg><span>Fit</span></button>
-            </div>
-          </div>
-          <div class="spatial-navigation" id="spatial-navigation" hidden>
-            <div class="slice-picker"><p class="instrument-label" id="spatial-slice-label">Fourth axis · W slice</p>
-              <div id="spatial-slices" class="spatial-slices" role="group" aria-labelledby="spatial-slice-label"></div></div>
-            <label class="layer-picker"><span class="instrument-label" id="spatial-layer-label">Z level</span>
-              <select id="spatial-layers"><option value="all">All levels</option><option value="0">Level 1</option><option value="1">Level 2</option><option value="2">Level 3</option><option value="3">Level 4</option></select></label>
-          </div>
-          <p id="tabletop-instructions" class="sr-only">The tabletop holds four trays with four exposed chessboards on each. Drag your piece to a legal square on any board and release, or tap the piece and then its destination. Drag empty space to orbit. Pinch or scroll the wheel to zoom. Pan with a two-finger drag, Shift-drag, right-button drag, or the Pan control. Fit restores the whole table. Use arrow keys for floor squares, Page Up and Down for levels, and Shift with Page Up and Down for stacks. Enter or Space selects a square. Escape clears selection.</p>
-          <p id="spatial-instructions" class="sr-only">Drag a piece to lift it and release on a legal square, or tap the piece and then its destination. While holding a piece, pause at the left or right edge to change slice, or over a level tab at the top to reveal that level. Drag empty space to orbit. Pinch, scroll the wheel, or use the camera buttons to zoom. Use arrow keys to move within a level, Page Up and Page Down to change levels, and Shift with Page Up or Page Down to change slices. Press Enter or Space to select a square. Escape clears the selection.</p>
+        <div class="drawer-actions">
+          <button type="button" id="new-button" class="primary-button">New game</button>
+          <button type="button" id="resign-button" class="secondary-button">Resign</button>
         </div>
-        <div id="boards" class="boards" hidden role="group" aria-label="Sixteen connected chess planes"></div>
-        <div id="focus-container" class="focus-container" hidden><div id="focus-board"></div><div class="plane-navigator"><div class="navigator-heading"><h3>Choose a plane</h3><p id="navigator-axis"></p></div><div id="plane-map" class="plane-map" role="group" aria-label="Other board planes"></div><p class="navigator-tip">Gold numbers mark legal destinations on another plane.</p></div></div>
-        <div class="board-footer"><p id="board-instruction">Drag a piece onto its destination, or tap both squares.</p><div class="board-legend"><span><i class="legend-dot"></i> Move</span><span><i class="legend-ring"></i> Capture</span><span><i class="legend-last"></i> Last move</span></div></div>
+        <div id="ai-retry-slot"></div>
       </section>
 
-      <aside class="sidebar" aria-label="Game controls">
-        <section class="game-status-panel">
-          <div class="status-top"><span class="eyebrow" id="mode-label">PLAY THE COMPUTER</span><span id="save-badge" class="save-badge">Saved on device</span></div>
-          <div class="turn-heading"><span id="turn-token" class="turn-token white"></span><div><h2 id="status-heading">White to move</h2><p id="status-detail">Your move. Take your time.</p></div></div>
-          <div class="players"><div><span class="player-label">WHITE</span><strong id="white-player">You</strong><span id="white-captures" class="captured-pieces" aria-label="Pieces captured by White"></span></div><span class="versus" aria-hidden="true">/</span><div><span class="player-label">BLACK</span><strong id="black-player">Computer</strong><span id="black-captures" class="captured-pieces" aria-label="Pieces captured by Black"></span></div></div>
-          <div class="game-actions"><button id="new-button" class="primary-button">New game <span aria-hidden="true">↗</span></button><button id="undo-button" class="secondary-button" title="Undo your last turn">↶ Undo</button></div>
-          <div class="secondary-actions"><button id="practice-button">Practice positions</button><button id="resign-button">Resign</button></div>
-        </section>
+      <section class="drawer-section" aria-labelledby="selection-title">
+        <div class="section-head">
+          <h3 id="selection-title">Selected piece</h3>
+          <span id="selection-count" class="meta-inline">4 axes</span>
+        </div>
+        <div id="selection-content">
+          <p class="muted">Touch or click any piece to trace its paths across all four dimensions.</p>
+        </div>
+      </section>
 
-        <section class="selection-panel" aria-labelledby="selection-title"><div class="section-heading"><h2 id="selection-title">Your next move</h2><span id="selection-count" class="small-badge">4 AXES</span></div><div id="selection-content"><p class="muted">Choose a piece to see its paths through all four dimensions.</p></div></section>
+      <section class="drawer-section">
+        <div class="section-head">
+          <h3>Move history</h3>
+          <span id="save-badge" class="meta-inline">Saved on device</span>
+        </div>
+        <div id="move-list" class="move-list" aria-label="Recorded moves">
+          <p class="empty-state">No moves recorded yet.</p>
+        </div>
+      </section>
 
-        <section class="history-panel"><div class="section-heading"><h2>Move history</h2><span id="move-count" class="small-badge">TURN 1</span></div><div id="move-list" class="move-list" aria-label="Recorded moves"><p class="empty-state">No moves recorded.</p></div><p class="history-tip">Select a move to revisit that position.</p></section>
-
-        <details class="preferences"><summary>Board &amp; saved game <span aria-hidden="true">+</span></summary><label class="check-label"><input type="checkbox" id="hints-toggle" checked> Show legal destinations</label><label class="check-label"><input type="checkbox" id="coordinates-toggle" checked> Show square coordinates</label><label class="difficulty-label">Computer strength<select id="difficulty"><option value="gentle">Explorer · gentle</option><option value="club" selected>Strategist · medium</option><option value="deep">Challenger · deeper search</option></select></label><p class="setting-note">Strength changes the opponent's search, never the movement rules.</p><div class="file-actions"><button id="export-button" class="secondary-button">Export game</button><button id="import-button" class="secondary-button">Import game</button><input id="import-file" type="file" accept=".json,application/json" hidden></div><label class="notes-label">Your reflections<textarea id="notes" rows="3" maxlength="4000" placeholder="A pattern, a turning point, a connection to another subject…"></textarea></label><p class="setting-note">Notes and games stay in this browser unless you export them.</p></details>
-      </aside>
+      <section class="drawer-section">
+        <h3>Preferences &amp; save</h3>
+        <label class="check-row"><input type="checkbox" id="hints-toggle" checked> Show legal destination markers</label>
+        <label class="check-row"><input type="checkbox" id="coordinates-toggle" checked> Show coordinate engravings</label>
+        <label class="field-label">Computer strength
+          <select id="difficulty">
+            <option value="gentle">Explorer · gentle</option>
+            <option value="club" selected>Strategist · medium</option>
+            <option value="deep">Challenger · deep search</option>
+          </select>
+        </label>
+        <div class="drawer-actions">
+          <button type="button" id="export-button" class="secondary-button">Export JSON</button>
+          <button type="button" id="import-button" class="secondary-button">Import JSON</button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <label class="field-label">Match notes
+          <textarea id="notes" rows="3" maxlength="4000" placeholder="Observations, tactical patterns, turning points…"></textarea>
+        </label>
+      </section>
     </div>
-    <footer class="page-footer"><span>4D Chess <span class="footer-separator">/</span> Ruleset 1.0</span><div class="footer-links"><button id="axes-help-button" class="text-link">Coordinate guide</button><a href="https://github.com/dream-unity/4D-Chess" target="_blank" rel="noopener noreferrer">Source &amp; rules ↗</a></div></footer>
-  </main>
+  </aside>
+
   <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="toast" role="status" hidden></div>
 
-  <dialog id="new-dialog" aria-labelledby="new-dialog-title" class="modal small-modal"><form id="new-form"><div class="modal-heading"><span class="eyebrow">MATCH SETTINGS</span><button type="button" class="close-button" data-close aria-label="Close new game">×</button></div><h2 id="new-dialog-title">New game</h2><p class="modal-copy">Choose an opponent and your side of the board.</p><fieldset><legend>Opponent</legend><div class="choice-row"><label><input type="radio" name="mode" value="ai" checked> Computer</label><label><input type="radio" name="mode" value="local">Friend on this device</label></div></fieldset><fieldset id="side-field"><legend>Your pieces</legend><div class="choice-row"><label><input type="radio" name="side" value="1" checked> White · first move</label><label><input type="radio" name="side" value="-1">Black</label></div></fieldset><label class="form-label" id="new-level-label">Computer strength<select name="level"><option value="gentle">Explorer · gentle</option><option value="club" selected>Strategist · medium</option><option value="deep">Challenger · deeper search</option></select></label><p class="setting-note" id="replace-warning">Starting a new game replaces the current saved game. Export it first if you want to keep it.</p><button class="primary-button full-width" type="submit">Start game <span aria-hidden="true">→</span></button></form></dialog>
+  <!-- Pause / Menu Modal -->
+  <dialog id="pause-dialog" aria-labelledby="pause-dialog-title" class="modal small-modal">
+    <div class="modal-heading">
+      <span class="meta-label">4D Chess</span>
+      <button type="button" class="close-button" data-close aria-label="Resume game">×</button>
+    </div>
+    <h2 id="pause-dialog-title">Match paused</h2>
+    <p class="modal-copy">Your board state is saved automatically on this device.</p>
+    <div class="modal-stack">
+      <button type="button" id="resume-button" class="primary-button">Resume match</button>
+      <button type="button" id="pause-new-button" class="secondary-button">New game</button>
+      <button type="button" id="pause-practice-button" class="secondary-button">Practice positions</button>
+      <button type="button" id="pause-guide-button" class="secondary-button">How to play</button>
+      <button type="button" id="pause-title-button" class="ghost-button">Return to title</button>
+    </div>
+  </dialog>
 
-  <dialog id="promotion-dialog" aria-labelledby="promotion-dialog-title" class="modal small-modal"><div class="modal-heading"><span class="eyebrow">PROMOTION</span><button class="close-button" data-close aria-label="Cancel promotion">×</button></div><h2 id="promotion-dialog-title">Choose your new piece.</h2><p class="modal-copy">Your pawn has reached the far edge on both forward axes.</p><div id="promotion-options" class="promotion-options"></div></dialog>
+  <!-- Game Over Modal -->
+  <dialog id="gameover-dialog" aria-labelledby="gameover-title" class="modal small-modal">
+    <div class="modal-heading">
+      <span id="gameover-kicker" class="meta-label">Match complete</span>
+      <button type="button" class="close-button" data-close aria-label="Inspect final board">×</button>
+    </div>
+    <h2 id="gameover-title">White wins</h2>
+    <p id="gameover-detail" class="modal-copy">Checkmate. Every escape across all four dimensions is covered.</p>
+    <div class="stats-grid">
+      <div><span class="meta-label">Turns</span><strong id="stat-turns" class="mono-num">1</strong></div>
+      <div><span class="meta-label">Captures</span><strong id="stat-captures" class="mono-num">0</strong></div>
+      <div><span class="meta-label">Result</span><strong id="stat-outcome">Checkmate</strong></div>
+    </div>
+    <div class="modal-stack">
+      <button type="button" id="gameover-again-btn" class="primary-button" data-start="true">Play again</button>
+      <button type="button" id="gameover-inspect-btn" class="secondary-button" data-close>Inspect final board</button>
+    </div>
+  </dialog>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" class="modal small-modal"><div class="modal-heading"><span class="eyebrow">END THIS GAME</span><button class="close-button" data-close aria-label="Cancel resignation">×</button></div><h2 id="confirm-dialog-title">Resign this game?</h2><p class="modal-copy">Your opponent wins. You can still review or export the moves.</p><div class="choice-row"><button class="secondary-button" data-close>Keep playing</button><button id="confirm-resign" class="primary-button">Resign</button></div></dialog>
-
-  <dialog id="guide-dialog" aria-labelledby="guide-dialog-title" class="modal guide-modal"><div class="modal-heading"><span class="eyebrow">THE FOUR-DIMENSIONAL BOARD</span><button class="close-button" data-close aria-label="Close guide">×</button></div><h2 id="guide-dialog-title">How to play 4D Chess</h2><p class="modal-copy">Take turns, capture pieces, protect your king, and win by checkmate. All rules stay fixed. The extra dimensions belong to the board.</p><div class="guide-intro">
-      <div class="coordinate-key"><p class="instrument-label">Square notation</p><strong>A1 <span>·</span> Z2 W3</strong><dl><div><dt>X</dt><dd>File A</dd></div><div><dt>Y</dt><dd>Rank 1</dd></div><div><dt>Z</dt><dd>Level 2</dd></div><div><dt>W</dt><dd>Tray 3</dd></div></dl></div>
-      <div>
-        <h3>One table, sixteen boards</h3>
-        <p>All 256 squares sit on the table together. With <strong>X · Y</strong> as the floor axes, X and Y locate a square on its checkerboard. W chooses one of the four trays. Each tray contains four boards on shallow terraces, one for each Z level. Read the tray and board labels to locate a position.</p>
-        <p><strong>Drag a piece</strong> to lift it, carry it to a legal square on any board, and release. You can also tap the piece and then tap its destination. With hints on, markers show legal moves and captures. The selected piece’s destination list can bring a square into view. As you carry a piece, the magnifier below the tabletop shows the square under your pointer.</p>
-        <h3>Move around the table</h3>
-        <p>Drag empty space to orbit. Pinch or scroll the wheel to zoom. Slide two fingers together to pan, or hold Shift as you drag with a mouse. The right mouse button also pans. Use the camera controls for discrete adjustments. <strong>Fit</strong> restores the whole table, and <strong>Expand</strong> gives it the full screen.</p>
-        <h3>Other views of the same position</h3>
-        <p><strong>Close-up</strong> enlarges one stack. Tap or slide across the four slice maps to inspect another stack, or choose a level to isolate it. While holding a piece, pause at the left or right rail to switch stacks, or over a top tab to reveal a level.</p>
-        <p><strong>Plane atlas</strong> lays the sixteen boards out as a flat grid. <strong>Focus</strong> enlarges one flat plane. Changing the floor axes redraws the same position using another axis pair.</p>
-        <p><strong>Keyboard</strong> · Use arrow keys for floor squares, Page Up or Down for levels, and Shift with Page Up or Down for stacks. Enter or Space selects. Escape clears.</p>
+  <!-- New Game Modal -->
+  <dialog id="new-dialog" aria-labelledby="new-dialog-title" class="modal small-modal">
+    <form id="new-form">
+      <div class="modal-heading">
+        <span class="meta-label">Match settings</span>
+        <button type="button" class="close-button" data-close aria-label="Close new game">×</button>
       </div>
-    </div><h3 class="guide-section-title">Six familiar pieces</h3><div id="piece-guide" class="piece-guide"></div><section class="rules-notes"><h3>The pawn's journey</h3><p>White advances one square along <strong>+Y or +W</strong>. Black advances along <strong>−Y or −W</strong>. A pawn captures by taking one of those forward steps together with one step in <strong>±X or ±Z</strong>. It never captures straight ahead.</p><p>Promotion happens only when a pawn reaches the far edge on <strong>both</strong> forward axes: Y=4 and W=4 for White; Y=1 and W=1 for Black. Choose a queen, rook, bishop, or knight.</p><h3>Check, endings, and a few clear boundaries</h3><p>You cannot leave your king in check, move it into an attack, or capture the other king. Checkmate wins; stalemate draws. This variant automatically draws after the same position and turn occur three times, after 100 half-moves without a pawn move or capture, or with only the two kings left.</p><p>There is <strong>no castling, initial double pawn move, or en passant</strong> in this ruleset. These are explicit choices for this compact four-dimensional variant. Two-forward-axis pawns and the starting arrangement are also variant rules.</p><p>Rooks, bishops, and queens stop at the first occupied square on their path. Only knights jump. The king steps along any combination of axes, but still has to be safe. A bishop changes exactly two axes; the queen can also use three- and four-axis diagonals.</p><p>The opening uses the usual sixteen pieces per side. The armies occupy opposite Y/W corners, with their pawn screens one step inward on both axes.</p></section><div class="guide-bottom"><p>Start with a move between planes. The space soon becomes more familiar.</p><button id="guide-practice" class="primary-button">Try a practice position →</button></div></dialog>
+      <h2 id="new-dialog-title">New game</h2>
+      <p class="modal-copy">Choose an opponent and your side of the 4D board.</p>
+      <fieldset>
+        <legend>Opponent</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="mode" value="ai" checked> Computer</label>
+          <label><input type="radio" name="mode" value="local"> Friend on this device</label>
+        </div>
+      </fieldset>
+      <fieldset id="side-field">
+        <legend>Your pieces</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="side" value="1" checked> White · first move</label>
+          <label><input type="radio" name="side" value="-1"> Black</label>
+        </div>
+      </fieldset>
+      <label class="field-label" id="new-level-label">Computer strength
+        <select name="level">
+          <option value="gentle">Explorer · gentle</option>
+          <option value="club" selected>Strategist · medium</option>
+          <option value="deep">Challenger · deep search</option>
+        </select>
+      </label>
+      <p class="setting-note" id="replace-warning">Starting a new game replaces your current saved match.</p>
+      <button class="primary-button full-width" type="submit">Start match</button>
+    </form>
+  </dialog>
 
-  <dialog id="practice-dialog" aria-labelledby="practice-dialog-title" class="modal"><div class="modal-heading"><span class="eyebrow">OPTIONAL PRACTICE</span><button class="close-button" data-close aria-label="Close practice">×</button></div><h2 id="practice-dialog-title">Practice positions</h2><p class="modal-copy">Short, handcrafted positions using the same rules as a match. Your current game is kept while you explore.</p><div id="lesson-choices" class="lesson-choices"></div></dialog>
-  <noscript><p class="noscript">Please enable JavaScript to play 4D-Chess. The game runs entirely in your browser.</p></noscript>
-  <script type="module" src="./app.js?v=tabletop-1"></script>
+  <!-- Promotion Modal -->
+  <dialog id="promotion-dialog" aria-labelledby="promotion-dialog-title" class="modal small-modal">
+    <div class="modal-heading">
+      <span class="meta-label">Promotion</span>
+      <button type="button" class="close-button" data-close aria-label="Cancel promotion">×</button>
+    </div>
+    <h2 id="promotion-dialog-title">Choose your new piece</h2>
+    <p class="modal-copy">Your pawn reached the far edge on both forward axes.</p>
+    <div id="promotion-options" class="promotion-options"></div>
+  </dialog>
+
+  <!-- Confirm Resignation Modal -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" class="modal small-modal">
+    <div class="modal-heading">
+      <span class="meta-label">End match</span>
+      <button type="button" class="close-button" data-close aria-label="Cancel resignation">×</button>
+    </div>
+    <h2 id="confirm-dialog-title">Resign this game?</h2>
+    <p class="modal-copy">Your opponent wins. You can still inspect or export the moves.</p>
+    <div class="choice-row">
+      <button type="button" class="secondary-button" data-close>Keep playing</button>
+      <button type="button" id="confirm-resign" class="primary-button">Resign</button>
+    </div>
+  </dialog>
+
+  <!-- How to Play Modal -->
+  <dialog id="guide-dialog" aria-labelledby="guide-dialog-title" class="modal guide-modal">
+    <div class="modal-heading">
+      <span class="meta-label">The four-dimensional board</span>
+      <button type="button" class="close-button" data-close aria-label="Close guide">×</button>
+    </div>
+    <h2 id="guide-dialog-title">How to play 4D Chess</h2>
+    <p class="modal-copy">All 256 squares live simultaneously in front of you. Take turns, protect your king, and win by checkmate. The rules remain fixed in every view.</p>
+    <div class="guide-intro">
+      <div class="coordinate-key">
+        <span class="meta-label">Square notation</span>
+        <strong>A1 <span>·</span> Z2 W3</strong>
+        <dl>
+          <div><dt>X</dt><dd>File A–D</dd></div>
+          <div><dt>Y</dt><dd>Rank 1–4</dd></div>
+          <div><dt>Z</dt><dd>Deck 1–4</dd></div>
+          <div><dt>W</dt><dd>Tower / Tray 1–4</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h3>Two physical ways to observe all 256 squares</h3>
+        <p><strong>Crystal Towers</strong> displays four architectural 4×4×4 glass-and-brass towers (W1–W4) side by side, with Z1–Z4 rising vertically. Use the <strong>Spread</strong> slider to expand or compress deck spacing smoothly.</p>
+        <p><strong>Grand Table</strong> lays all four W trays and sixteen raised marble decks open on one heirloom walnut table with zero vertical overlap. Changing <strong>Floor axes</strong> smoothly morphs every piece to the new projection.</p>
+        <h3>Touch and manipulate every piece</h3>
+        <p><strong>Drag any piece</strong> directly off its square and carry it through 3D space to any legal square on any tower or deck. A vertical golden plumb line drops straight onto the target square below. You can also tap a piece and tap its destination. Drag empty space to orbit, pinch or scroll to zoom, and double-click any empty deck to glide closer.</p>
+      </div>
+    </div>
+    <h3 class="guide-section-title">Six familiar pieces</h3>
+    <div id="piece-guide" class="piece-guide"></div>
+    <section class="rules-notes">
+      <h3>Pawns and promotion</h3>
+      <p>White advances one square along <strong>+Y or +W</strong>; Black along <strong>−Y or −W</strong>. A pawn captures by combining one forward step with one lateral step along <strong>±X or ±Z</strong>. Promotion occurs only when reaching both far edges simultaneously: <strong>Y=4 &amp; W=4</strong> for White, <strong>Y=1 &amp; W=1</strong> for Black.</p>
+      <h3>Fixed boundaries</h3>
+      <p>No castling, initial double pawn step, or en passant. Rooks slide along 1 axis, Bishops along 2 equal axes, Queens along 1–4 equal axes, Knights jump 2+1 on any two axes, and Kings step 1 square along any combination of axes into safety. Threefold repetition, 100 quiet half-moves, and bare kings draw automatically.</p>
+    </section>
+    <div class="guide-bottom">
+      <p>Try a short practice puzzle to feel four-axis geometry firsthand.</p>
+      <button type="button" id="guide-practice" class="primary-button">Try practice positions</button>
+    </div>
+  </dialog>
+
+  <!-- Practice Positions Modal -->
+  <dialog id="practice-dialog" aria-labelledby="practice-dialog-title" class="modal">
+    <div class="modal-heading">
+      <span class="meta-label">Optional practice</span>
+      <button type="button" class="close-button" data-close aria-label="Close practice">×</button>
+    </div>
+    <h2 id="practice-dialog-title">Practice positions</h2>
+    <p class="modal-copy">Five handcrafted positions using the exact match rules. Your ongoing game stays safely preserved.</p>
+    <div id="lesson-choices" class="lesson-choices"></div>
+  </dialog>
+
+  <noscript><p class="noscript">Please enable JavaScript and WebGL to play 4D Chess.</p></noscript>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
