@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b22">
+  <meta name="description" content="Play real four-dimensional chess. Six familiar pieces, four independent spatial axes, and fixed rules. Play the computer or a friend on the same device.">
+  <title>4D-Chess · Philosophy of Intelligence</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#board-region">Skip to chessboard</a>
+  <header class="site-header">
+    <a class="back-link" href="/games/" aria-label="Back to all games"><span aria-hidden="true">←</span> Games</a>
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M7 12 25 4 42 14 42 34 24 44 7 33Z M7 12 24 23 42 14 M24 23 24 44 M15 17 25 12 35 18 35 29 24 35 15 29Z M15 17 24 24 35 18 M24 24 24 35" stroke="currentColor" stroke-width="1.4"/></svg><span>4D-CHESS<small>PHILOSOPHY OF INTELLIGENCE</small></span></div>
+    <button class="quiet-button" id="guide-button"><span aria-hidden="true">?</span> How to play</button>
+  </header>
+
+  <main>
+    <section class="introduction" aria-labelledby="page-title">
+      <div><p class="eyebrow">FOUR SPATIAL DIMENSIONS · ONE GAME OF CHESS</p><h1 id="page-title">Think beyond <em>the board.</em></h1><p class="intro-copy">Follow a line through worlds. Protect your king. Find the move that changes everything.</p></div>
+      <div class="dimension-signature" aria-label="Four axes X Y Z W"><span>X</span><span>Y</span><span>Z</span><span>W</span></div>
+    </section>
+
+    <div class="workspace">
+      <section class="board-panel" id="board-region" aria-label="Four-dimensional chessboard">
+        <div class="board-toolbar">
+          <div class="view-toggle" role="group" aria-label="Board view"><button id="overview-button" aria-pressed="true">All 16 planes</button><button id="focus-button" aria-pressed="false">Focus view</button></div>
+          <label class="projection-label">View axes <select id="projection" aria-label="Axes shown inside each board"><option value="01">X · Y</option><option value="02">X · Z</option><option value="03">X · W</option><option value="12">Y · Z</option><option value="13">Y · W</option><option value="23">Z · W</option></select></label>
+          <button id="flip-button" class="icon-button" title="Reverse the board view" aria-label="Reverse the board view">↻</button>
+        </div>
+        <div class="board-orientation"><p id="orientation-text"></p><span class="board-size">4 × 4 × 4 × 4</span></div>
+        <div id="review-banner" class="review-banner" hidden><span id="review-label"></span><button id="live-button">Return to game →</button></div>
+        <div id="lesson-banner" class="lesson-banner" hidden><div><span class="eyebrow">OPTIONAL PRACTICE</span><h2 id="lesson-title"></h2><p id="lesson-goal"></p></div><button id="exit-lesson" class="quiet-button">Back to game</button></div>
+        <div id="boards" class="boards" role="group" aria-label="Sixteen connected chess planes"></div>
+        <div id="focus-container" class="focus-container" hidden><div id="focus-board"></div><div class="plane-navigator"><div class="navigator-heading"><h3>Choose a plane</h3><p id="navigator-axis"></p></div><div id="plane-map" class="plane-map" role="group" aria-label="Other board planes"></div><p class="navigator-tip">Gold numbers mark legal destinations on another plane.</p></div></div>
+        <div class="board-footer"><p id="board-instruction">Select a piece, then a highlighted square.</p><div class="board-legend"><span><i class="legend-dot"></i> Move</span><span><i class="legend-ring"></i> Capture</span><span><i class="legend-last"></i> Last move</span></div></div>
+      </section>
+
+      <aside class="sidebar" aria-label="Game controls">
+        <section class="game-status-panel">
+          <div class="status-top"><span class="eyebrow" id="mode-label">PLAY THE COMPUTER</span><span id="save-badge" class="save-badge">Saved on device</span></div>
+          <div class="turn-heading"><span id="turn-token" class="turn-token white"></span><div><h2 id="status-heading">White to move</h2><p id="status-detail">Your move. Take your time.</p></div></div>
+          <div class="players"><div><span class="player-label">WHITE</span><strong id="white-player">You</strong><span id="white-captures" class="captured-pieces" aria-label="Pieces captured by White"></span></div><span class="versus">vs</span><div><span class="player-label">BLACK</span><strong id="black-player">Computer</strong><span id="black-captures" class="captured-pieces" aria-label="Pieces captured by Black"></span></div></div>
+          <div class="game-actions"><button id="new-button" class="primary-button">New game <span aria-hidden="true">↗</span></button><button id="undo-button" class="secondary-button" title="Undo your last turn">↶ Undo</button></div>
+          <div class="secondary-actions"><button id="practice-button">Practice positions</button><button id="resign-button">Resign</button></div>
+        </section>
+
+        <section class="selection-panel" aria-labelledby="selection-title"><div class="section-heading"><h2 id="selection-title">Your next move</h2><span id="selection-count" class="small-badge">4 AXES</span></div><div id="selection-content"><p class="muted">Choose a piece to see its paths through all four dimensions.</p></div></section>
+
+        <section class="history-panel"><div class="section-heading"><h2>Move history</h2><span id="move-count" class="small-badge">TURN 1</span></div><div id="move-list" class="move-list" aria-label="Recorded moves"><p class="empty-state">Every great game begins with a possibility.</p></div><p class="history-tip">Select a move to revisit that position.</p></section>
+
+        <details class="preferences"><summary>Board &amp; saved game <span aria-hidden="true">+</span></summary><label class="check-label"><input type="checkbox" id="hints-toggle" checked> Show legal destinations</label><label class="check-label"><input type="checkbox" id="coordinates-toggle" checked> Show square coordinates</label><label class="difficulty-label">Computer strength<select id="difficulty"><option value="gentle">Explorer · gentle</option><option value="club" selected>Strategist · medium</option><option value="deep">Challenger · deeper search</option></select></label><p class="setting-note">Strength changes the opponent's search, never the movement rules.</p><div class="file-actions"><button id="export-button" class="secondary-button">Export game</button><button id="import-button" class="secondary-button">Import game</button><input id="import-file" type="file" accept=".json,application/json" hidden></div><label class="notes-label">Your reflections<textarea id="notes" rows="3" maxlength="4000" placeholder="A pattern, a turning point, a connection to another subject…"></textarea></label><p class="setting-note">Notes and games stay in this browser unless you export them.</p></details>
+      </aside>
+    </div>
+    <section class="underboard"><div><span class="eyebrow">A DIFFERENT PERSPECTIVE</span><h2>Six pieces. Four axes. Endless possibilities.</h2><p>Each small board shows two axes. Its position among the other boards supplies the other two. A move between boards is a move through the same continuous space.</p></div><button id="axes-help-button" class="text-link">Understand the four axes <span aria-hidden="true">↗</span></button></section>
+    <footer class="page-footer"><span>4D-Chess · Ruleset 1.0</span><span>Fixed rules. Genuine four-dimensional movement.</span><a href="https://github.com/dream-unity/4D-Chess" target="_blank" rel="noopener noreferrer">Source &amp; rules ↗</a></footer>
+  </main>
+  <div id="announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast" role="status" hidden></div>
+
+  <dialog id="new-dialog" class="modal small-modal"><form id="new-form"><div class="modal-heading"><span class="eyebrow">A NEW PERSPECTIVE</span><button type="button" class="close-button" data-close aria-label="Close new game">×</button></div><h2>Make your first move.</h2><p class="modal-copy">One complete game of chess across four spatial dimensions.</p><fieldset><legend>Opponent</legend><div class="choice-row"><label><input type="radio" name="mode" value="ai" checked> Computer</label><label><input type="radio" name="mode" value="local">Friend on this device</label></div></fieldset><fieldset id="side-field"><legend>Your pieces</legend><div class="choice-row"><label><input type="radio" name="side" value="1" checked> White · first move</label><label><input type="radio" name="side" value="-1">Black</label></div></fieldset><label class="form-label" id="new-level-label">Computer strength<select name="level"><option value="gentle">Explorer · gentle</option><option value="club" selected>Strategist · medium</option><option value="deep">Challenger · deeper search</option></select></label><p class="setting-note" id="replace-warning">Starting a new game replaces the current saved game. Export it first if you want to keep it.</p><button class="primary-button full-width" type="submit">Start game <span aria-hidden="true">→</span></button></form></dialog>
+
+  <dialog id="promotion-dialog" class="modal small-modal"><div class="modal-heading"><span class="eyebrow">PROMOTION</span><button class="close-button" data-close aria-label="Cancel promotion">×</button></div><h2>Choose your new piece.</h2><p class="modal-copy">Your pawn has reached the far edge on both forward axes.</p><div id="promotion-options" class="promotion-options"></div></dialog>
+
+  <dialog id="confirm-dialog" class="modal small-modal"><div class="modal-heading"><span class="eyebrow">END THIS GAME</span><button class="close-button" data-close aria-label="Cancel resignation">×</button></div><h2>Resign this game?</h2><p class="modal-copy">Your opponent wins. You can still review or export the moves.</p><div class="choice-row"><button class="secondary-button" data-close>Keep playing</button><button id="confirm-resign" class="primary-button">Resign</button></div></dialog>
+
+  <dialog id="guide-dialog" class="modal guide-modal"><div class="modal-heading"><span class="eyebrow">THE FOUR-DIMENSIONAL BOARD</span><button class="close-button" data-close aria-label="Close guide">×</button></div><h2>Still chess. A new space.</h2><p class="modal-copy">Take turns, capture pieces, protect your king, and win by checkmate. All rules stay fixed. The extra dimensions belong to the board.</p><div class="guide-intro"><div class="axis-diagram" aria-label="Four-dimensional board represented as a matrix of planes"><span class="axis-tag ax-x">X →</span><span class="axis-tag ax-y">Y ↑</span><div class="mini-planes" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span class="axis-tag ax-z">Z → across boards</span><span class="axis-tag ax-w">W ↑ between rows</span></div><div><h3>Every square has four coordinates.</h3><p>In the default X · Y view, X moves across a small board and Y moves up it. Z moves to another board in the row. W moves to another row of boards.</p><p><strong>A1 · Z2 W3</strong> means X=A, Y=1, Z=2, W=3. All displayed coordinates run from 1 to 4, with A–D for X.</p><p>Use <strong>Focus view</strong> for a larger board. Its plane map shows destinations on other boards. Change <strong>View axes</strong> to inspect the same position from another perspective; the rules and positions stay the same.</p></div></div><h3 class="guide-section-title">Six familiar pieces</h3><div id="piece-guide" class="piece-guide"></div><section class="rules-notes"><h3>The pawn's journey</h3><p>White advances one square along <strong>+Y or +W</strong>. Black advances along <strong>−Y or −W</strong>. A pawn captures by taking one of those forward steps together with one step in <strong>±X or ±Z</strong>. It never captures straight ahead.</p><p>Promotion happens only when a pawn reaches the far edge on <strong>both</strong> forward axes: Y=4 and W=4 for White; Y=1 and W=1 for Black. Choose a queen, rook, bishop, or knight.</p><h3>Check, endings, and a few clear boundaries</h3><p>You cannot leave your king in check, move it into an attack, or capture the other king. Checkmate wins; stalemate draws. This variant automatically draws after the same position and turn occur three times, after 100 half-moves without a pawn move or capture, or with only the two kings left.</p><p>There is <strong>no castling, initial double pawn move, or en passant</strong> in this ruleset. These are explicit choices for this compact four-dimensional variant. Two-forward-axis pawns and the starting arrangement are also variant rules.</p><p>Rooks, bishops, and queens stop at the first occupied square on their path. Only knights jump. The king steps along any combination of axes, but still has to be safe. A bishop changes exactly two axes; the queen can also use three- and four-axis diagonals.</p><p>The opening uses the usual sixteen pieces per side. The armies occupy opposite Y/W corners, with their pawn screens one step inward on both axes.</p></section><div class="guide-bottom"><p>Start with a move between planes. The space soon becomes more familiar.</p><button id="guide-practice" class="primary-button">Try a practice position →</button></div></dialog>
+
+  <dialog id="practice-dialog" class="modal"><div class="modal-heading"><span class="eyebrow">OPTIONAL PRACTICE</span><button class="close-button" data-close aria-label="Close practice">×</button></div><h2>Find your way through the space.</h2><p class="modal-copy">Short, handcrafted positions using the same rules as a match. Your current game is kept while you explore.</p><div id="lesson-choices" class="lesson-choices"></div></dialog>
+  <noscript><p class="noscript">Please enable JavaScript to play 4D-Chess. The game runs entirely in your browser.</p></noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

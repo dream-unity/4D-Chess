@@ -1,0 +1,34 @@
+name: Validate and publish 4D Chess
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-4d-chess
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run build
+      - name: Publish tested source with static assets at repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote=$(git ls-remote --exit-code origin refs/heads/main)
+          read -r head _ <<< "$remote"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main revision is waiting; skipping this release."
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/web-release"

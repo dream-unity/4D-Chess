@@ -1,0 +1,13 @@
+{
+  "name": "4d-chess",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Four spatial dimensions. One game of chess.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.mjs",
+    "start": "python3 -m http.server 4173"
+  },
+  "engines": { "node": ">=20" }
+}
