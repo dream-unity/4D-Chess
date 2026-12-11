@@ -1,9 +1,12 @@
 import { coords, indexOf } from './engine.js';
 import { pieceMesh } from './spatial-pieces.js';
+import { tableGeometry, drawTableFoundation, deckSquare } from './table-layout.js';
 
 const TAU = Math.PI * 2;
 const INITIAL_YAW = 0.50;
 const INITIAL_PITCH = 0.56;
+const TABLE_YAW = .10;
+const TABLE_PITCH = .97;
 const AXES = 'XYZW';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const dot = (a,b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
@@ -18,10 +21,10 @@ const RIM_LIGHT = normalize([.78,.48,-.76]);
 
 // Perspective, lighting and picks all use a single world coordinate system.
 // Each deck is translated intact, like an exploded technical model.
-function makeCamera(yaw,pitch) {
+function makeCamera(yaw,pitch,distance=25) {
   const sy=Math.sin(yaw), cy=Math.cos(yaw), sp=Math.sin(pitch), cp=Math.cos(pitch);
   const forward=[cp*sy,sp,cp*cy], right=[cy,0,-sy], up=[-sp*sy,cp,-sp*cy];
-  const distance=25, eye=forward.map(x=>x*distance);
+  const eye=forward.map(x=>x*distance);
   return {eye,forward,right,up,distance,project(point) {
     const depth=dot(point,forward);
     const perspective=distance/(distance-depth);
@@ -100,7 +103,7 @@ function preparedMesh(type) {
 
 const PIECE_COLORS = {
   ivory:{body:[[105,109,93],[255,244,205]],trim:[[117,85,43],[249,213,139]],dark:[[68,66,58],[151,131,96]]},
-  obsidian:{body:[[24,41,47],[99,147,150]],trim:[[91,67,39],[228,191,116]],dark:[[12,22,27],[61,82,84]]},
+  obsidian:{body:[[15,23,38],[118,144,165]],trim:[[100,72,41],[243,204,133]],dark:[[10,16,27],[60,75,94]]},
 };
 
 function drawPiece(ctx,world,piece,project,camera,picks,square) {
@@ -116,11 +119,13 @@ function drawPiece(ctx,world,piece,project,camera,picks,square) {
     if(dot(normal,toEye)<=0)continue;
     const key=Math.max(0,dot(normal,KEY_LIGHT));
     const rim=Math.max(0,dot(normal,RIM_LIGHT));
-    const half=normalize(add(KEY_LIGHT,normalize(toEye)));
+    const facing=normalize(toEye);
+    const half=normalize(add(KEY_LIGHT,facing));
     const specular=Math.pow(Math.max(0,dot(normal,half)),isDark?12:19);
     const tones=palette[face.material]||palette.body;
     const light=clamp(.13+.64*key+.17*rim+.11*Math.max(0,normal[1]),0,1);
-    const color=mix(tones[0],tones[1],light).map((v,i)=>v+specular*[50,48,37][i]);
+    const glancing=isDark?Math.pow(1-Math.max(0,dot(normal,facing)),2.5)*(.46+.54*rim):0;
+    const color=mix(tones[0],tones[1],light).map((v,i)=>v+specular*[50,48,37][i]+glancing*[58,60,65][i]);
     faces.push({points:face.indices.map(i=>projected[i]),depth:dot(center,camera.forward),color:rgb(color)});
   }
   faces.sort((a,b)=>a.depth-b.depth);
@@ -169,22 +174,29 @@ function drawGround(ctx,project,centers,scale) {
   }
 }
 
-function fitProjection(camera,centers,width,height,zoom) {
+function fitProjection(camera,centers,width,height,zoom,panX,panY,tableBounds) {
   let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity;
-  for(const center of centers)for(const x of [-2.26,2.26])for(const y of [-.25,1.18])for(const z of [-2.26,2.26]){
-    const [u,v]=camera.project(add(center,[x,y,z]));
+  const fit=[];
+  if(tableBounds){
+    for(const x of [-tableBounds.x,tableBounds.x])for(const y of [tableBounds.minY,tableBounds.maxY])for(const z of [-tableBounds.z,tableBounds.z])fit.push([x,y,z]);
+  }else{
+    for(const center of centers)for(const x of [-2.26,2.26])for(const y of [-.25,1.18])for(const z of [-2.26,2.26])fit.push(add(center,[x,y,z]));
+  }
+  for(const vertex of fit){
+    const [u,v]=camera.project(vertex);
     xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);
   }
-  const padX=clamp(width*.055,17,42),padY=clamp(height*.08,21,40);
+  const padX=tableBounds?clamp(width*.018,4,16):clamp(width*.055,17,42);
+  const padY=tableBounds?clamp(height*.028,6,18):clamp(height*.08,21,40);
   const scale=Math.min((width-2*padX)/(xmax-xmin),(height-2*padY)/(ymax-ymin))*zoom;
   const cx=(xmin+xmax)/2,cy=(ymin+ymax)/2;
   return {
     scale,
-    point(world){const [x,y,depth]=camera.project(world);return [(x-cx)*scale+width/2,(y-cy)*scale+height/2,depth];},
+    point(world){const [x,y,depth]=camera.project(world);return [(x-cx)*scale+width/2+panX,(y-cy)*scale+height/2+panY,depth];},
     // Unproject onto a camera-parallel plane at the depth of the current tile.
     atDepth(x,y,depth){
       const factor=1-depth/camera.distance;
-      const u=((x-width/2)/scale+cx)*factor,v=-((y-height/2)/scale+cy)*factor;
+      const u=((x-width/2-panX)/scale+cx)*factor,v=-((y-height/2-panY)/scale+cy)*factor;
       return camera.forward.map((value,i)=>value*depth+camera.right[i]*u+camera.up[i]*v);
     }
   };
@@ -333,6 +345,69 @@ function drawLevelBadge(ctx,local,level,model,scale,width) {
   roundLabel(ctx,x,y,AXES[model.axes[2]]+axisValue(model.axes[2],level),w,h);
 }
 
+function engravePiece(ctx,local,piece,x,z,scale) {
+  if(Math.abs(piece)===1||scale>=47)return;
+  // Keep the identifier inside its own cell. At full-table scale this makes
+  // a rook and a knight distinguishable even on a narrow phone screen.
+  const corners=local(squarePoints(x,z,.285,.05));
+  const [cx,cy]=corners.reduce((best,p)=>p[0]*.74+p[1]>best[0]*.74+best[1]?p:best);
+  const radius=clamp(scale*.185,3.85,5.5),white=piece>0;
+  ctx.save();
+  ctx.globalAlpha=clamp((47-scale)/8,0,1);
+  ctx.beginPath();ctx.arc(cx,cy,radius,0,TAU);
+  ctx.fillStyle=white?'#ebdbb8':'#18232c';ctx.fill();
+  ctx.lineWidth=.70;ctx.strokeStyle=white?'#635b45':'#d3b985';ctx.stroke();
+  ctx.fillStyle=white?'#293739':'#fff1cb';ctx.font='bold '+radius*1.70+'px monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(' PNBRQK'[Math.abs(piece)],cx,cy+.5);
+  ctx.restore();
+}
+
+function drawTableLevel(ctx,local,level,model,scale,camera) {
+  // Set the label against the rim between boards, away from the playable cells.
+  const sign=camera.forward[2]>=0?1:-1;
+  const [x,y]=local([[0,-.12,sign*2.20]])[0],font=clamp(scale*.27,6.5,10);
+  ctx.font='600 '+font+'px monospace';
+  roundLabel(ctx,x,y,AXES[model.axes[2]]+axisValue(model.axes[2],level),font*2.08,font+1.2);
+}
+
+function showTrajectory(ctx,model,destination,worlds,project,scale) {
+  const preview=model.selected!=null&&model.hints&&destination!=null&&model.destinations.has(destination);
+  const previous=model.tabletop&&model.selected==null?model.lastMove:null;
+  if(!preview&&!previous)return;
+  const from=previous?previous.from:model.selected,to=previous?previous.to:destination;
+  const start=worlds.get(from),end=worlds.get(to);
+  const mark=world=>project(add(world,[0,.075,0]));
+  const knight=Math.abs(previous?previous.piece:model.board[from])===2;
+  const color=previous?'rgba(122,215,203,.80)':'rgba(255,222,151,.94)';
+  const endColor=previous?'#9fddd2':'#fff0c2';
+  const stops=[start];
+  if(start&&end){
+    if(knight&&model.tabletop) {
+      const a=mark(start),b=mark(end);
+      const peak=start.map((v,i)=>(v+end[i])/2);
+      peak[1]+=Math.min(3.3,Math.hypot(...sub(end,start))*.40+1);
+      const c=project(peak);
+      ctx.save();ctx.setLineDash([2,4]);ctx.lineWidth=1.5;ctx.strokeStyle=color;
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.quadraticCurveTo(c[0],c[1],b[0],b[1]);ctx.stroke();ctx.restore();
+    }else if(!knight){
+      const a=coords(from),b=coords(to),delta=b.map((v,i)=>v-a[i]);
+      const distance=Math.max(...delta.map(Math.abs));
+      if(model.tabletop){
+        for(let step=1;step<distance;step++){
+          const square=indexOf(...a.map((v,i)=>v+step*delta[i]/distance));
+          if(worlds.has(square))stops.push(worlds.get(square));
+        }
+      }
+      // Waypoints follow actual 4D ray squares even where the exploded table has a gap.
+      ctx.setLineDash([4,4]);line(ctx,[...stops,end].map(mark),color,clamp(scale*.065,1.35,2.4));ctx.setLineDash([]);
+    }
+  }
+  for(const world of [...stops,end].filter(Boolean)){
+    const [x,y]=mark(world);ctx.beginPath();ctx.arc(x,y,clamp(scale*.11,2,4),0,TAU);
+    ctx.strokeStyle=endColor;ctx.lineWidth=1.4;ctx.stroke();
+  }
+}
+
 function drawCompass(ctx,camera,model,compact) {
   const span=compact?20:26,cx=compact?35:45,cy=compact?35:42;
   const sign=model.flipped?-1:1;
@@ -381,11 +456,12 @@ function drawGrabZones(ctx,zones,activeId,model) {
   }
 }
 
-export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,onCancelGrab,onDragSlice,onDragLevel}={}) {
+export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,onCancelGrab,onDragSlice,onDragLevel,onTableAim}={}) {
   const ctx=canvas.getContext('2d');
   if(!ctx)throw new Error('A drawing surface is unavailable.');
   let yaw=INITIAL_YAW,pitch=INITIAL_PITCH,magnification=1,model=null,frame=null,hovered=null,picks=[];
-  let width=0,height=0,pinchDistance=0,gesture=false;
+  let width=0,height=0,pinchDistance=0,gesture=false,panX=0,panY=0;
+  let tableCache=null,lastTableFrame=null,pickBuckets=new Map();
   let grabbed=null,activeZone=null,zoneTimer=null,dirtyGeometry=true,settling=null;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const pointers=new Map(), events=new AbortController();
@@ -404,69 +480,85 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
     ctx.setTransform(pixelWidth/width,0,0,pixelHeight/height,0,0);
     ctx.clearRect(0,0,width,height);
     ctx.lineJoin='round';ctx.lineCap='round';
-    backdrop(ctx,width,height);
-    picks=[];
     const compact=clamp((width/height-.94)/.74,0,1);
     const step=[.62+1.75*compact,1.96,-.60];
+    const table=model.tabletop?tableGeometry(width,height,model.axes,model.flipped):null;
     const levels=model.layer==null?[0,1,2,3]:[model.layer];
-    const centers=levels.map(level=>step.map(n=>(model.layer==null?level-1.5:0)*n));
-    const camera=makeCamera(yaw,pitch);
-    const {point:project,atDepth,scale}=fitProjection(camera,centers,width,height,magnification);
-    drawGround(ctx,project,centers,scale);
+    const camera=makeCamera(yaw,pitch,table?86:25);
+    const decks=table?table.decks.slice().sort((a,b)=>dot(a.center,camera.forward)-dot(b.center,camera.forward)):levels.map(level=>({
+      slice:model.slice,level,center:step.map(n=>(model.layer==null?level-1.5:0)*n)
+    }));
+    const centers=decks.map(deck=>deck.center);
+    const layout=fitProjection(camera,centers,width,height,magnification,panX,panY,table?.bounds);
+    const {point:project,atDepth,scale}=layout;
     const settleFraction=settling&&settling.board===model.board?clamp(1-(performance.now()-settling.at)/150,0,1):0;
     if(!settleFraction)settling=null;
-    const validSquares=new Map();
-    const previewSquare=hovered ?? (model.keyboardFocus?model.focusedSquare:null);
-    const trajectory=model.selected!=null&&model.hints&&previewSquare!=null&&model.destinations.has(previewSquare);
+    const cached=table&&!dirtyGeometry&&!settling&&tableCache?.model===model&&
+      tableCache.width===pixelWidth&&tableCache.height===pixelHeight;
+    const validSquares=cached?tableCache.squares:new Map();
     const axes=model.axes;
-    for(let k=0;k<levels.length;k++){
-      const level=levels[k],center=centers[k];
-      const local=points=>points.map(p=>project(add(center,p)));
-      // Corresponding rear corners trace the deck direction without adding squares.
-      if(k>0){
-        const previous=centers[k-1],edgeX=camera.forward[0]>=0?-2.08:2.08,edgeZ=camera.forward[2]>=0?-2.08:2.08;
-        const ends=[project(add(previous,[edgeX,.015,edgeZ])),project(add(center,[edgeX,-.20,edgeZ]))];
-        ctx.setLineDash([2,4]);line(ctx,ends,'rgba(184,162,110,.46)',1);ctx.setLineDash([]);
+    if(cached){
+      ctx.drawImage(tableCache.image,0,0,width,height);
+    }else{
+      backdrop(ctx,width,height);
+      picks=[];
+      if(table)drawTableFoundation(ctx,project,table,camera,scale);
+      else drawGround(ctx,project,centers,scale);
+      for(let k=0;k<decks.length;k++){
+        const {level,slice,center}=decks[k];
+        const local=points=>points.map(p=>project(add(center,p)));
+        // Corresponding rear corners trace the deck direction without adding squares.
+        if(!table&&k>0){
+          const previous=centers[k-1],edgeX=camera.forward[0]>=0?-2.08:2.08,edgeZ=camera.forward[2]>=0?-2.08:2.08;
+          const ends=[project(add(previous,[edgeX,.015,edgeZ])),project(add(center,[edgeX,-.20,edgeZ]))];
+          ctx.setLineDash([2,4]);line(ctx,ends,'rgba(184,162,110,.46)',1);ctx.setLineDash([]);
+        }
+        drawSlab(ctx,project,center,camera,picks);
+        const pieces=[];
+        for(let b=0;b<4;b++)for(let a=0;a<4;a++){
+          const {square,x,z}=deckSquare(axes,level,slice,a,b,model.flipped);
+          const parity=(a+b+level+slice)&1;
+          const points=drawTile(ctx,{square,x,z,parity,level},local,model,table?null:hovered);
+          picks.push({square,points});
+          const world=add(center,[x,.029,z]);
+          validSquares.set(square,world);
+          if(model.board[square]&&square!==grabbed?.from)pieces.push({square,x,z,world,depth:dot(world,camera.forward)});
+        }
+        drawGrain(ctx,local,level);
+        drawEdgeCoordinates(ctx,local,model,camera,scale);
+        for(const p of pieces)tileShadow(ctx,local,p.x,p.z);
+        pieces.sort((a,b)=>a.depth-b.depth);
+        for(const p of pieces){
+          const lift=settling?.square===p.square ? .22*settleFraction*settleFraction:0;
+          drawPiece(ctx,lift?add(p.world,[0,lift,0]):p.world,model.board[p.square],project,camera,picks,p.square);
+        }
+        if(table&&model.coordinates){
+          for(const p of pieces)engravePiece(ctx,local,model.board[p.square],p.x,p.z,scale);
+        }
+        if(table)drawTableLevel(ctx,local,level,model,scale,camera);
+        else drawLevelBadge(ctx,local,level,model,scale,width);
       }
-      drawSlab(ctx,project,center,camera,picks);
-      const pieces=[];
-      for(let b=0;b<4;b++)for(let a=0;a<4;a++){
-        const location=[0,0,0,0];location[axes[0]]=a;location[axes[1]]=b;
-        location[axes[2]]=level;location[axes[3]]=model.slice;
-        const square=indexOf(...location);
-        const x=model.flipped?1.5-a:a-1.5,z=model.flipped?b-1.5:1.5-b;
-        const parity=(a+b+level+model.slice)&1;
-        const points=drawTile(ctx,{square,x,z,parity,level},local,model,hovered);
-        picks.push({square,points});
-        const world=add(center,[x,.029,z]);
-        validSquares.set(square,world);
-        if(model.board[square]&&square!==grabbed?.from)pieces.push({square,x,z,world,depth:dot(world,camera.forward)});
-      }
-      drawGrain(ctx,local,level);
-      drawEdgeCoordinates(ctx,local,model,camera,scale);
-      for(const p of pieces)tileShadow(ctx,local,p.x,p.z);
-      pieces.sort((a,b)=>a.depth-b.depth);
-      for(const p of pieces){
-        const lift=settling?.square===p.square ? .22*settleFraction*settleFraction:0;
-        drawPiece(ctx,lift?add(p.world,[0,lift,0]):p.world,model.board[p.square],project,camera,picks,p.square);
-      }
-      drawLevelBadge(ctx,local,level,model,scale,width);
+      indexPicks();
+      if(table&&!settling){
+        const image=tableCache?.image||document.createElement('canvas');
+        if(image.width!==pixelWidth)image.width=pixelWidth;
+        if(image.height!==pixelHeight)image.height=pixelHeight;
+        const buffer=image.getContext('2d');
+        buffer.globalCompositeOperation='copy';buffer.drawImage(canvas,0,0);
+        tableCache={image,model,width:pixelWidth,height:pixelHeight,squares:validSquares};
+      }else tableCache=null;
     }
-    if(trajectory){
-      const start=validSquares.get(model.selected),end=validSquares.get(previewSquare);
-      const mark=world=>project(add(world,[0,.085,0]));
-      if(start&&end&&Math.abs(model.board[model.selected])!==2){
-        ctx.setLineDash([4,5]);line(ctx,[mark(start),mark(end)],'rgba(255,223,147,.86)',1.5);ctx.setLineDash([]);
-      }
-      for(const world of [start,end].filter(Boolean)){
-        const [x,y]=mark(world);ctx.beginPath();ctx.arc(x,y,3.1,0,TAU);
-        ctx.strokeStyle='#fff0c2';ctx.lineWidth=1.4;ctx.stroke();
-      }
+    lastTableFrame=table?{worlds:validSquares,project,scale}:null;
+    if(table&&hovered!=null&&validSquares.has(hovered)){
+      const world=validSquares.get(hovered);
+      const points=squarePoints(0,0,.456,.015).map(point=>project(add(world,point)));
+      shape(ctx,points,null,'#f5eed6',1.4);
     }
+    showTrajectory(ctx,model,hovered??(model.keyboardFocus?model.focusedSquare:null),validSquares,project,scale);
     drawCompass(ctx,camera,model,width<500);
     if(grabbed){
       const {x,y,from,piece}=grabbed;
-      const zones=grabZones(width,height,model);
+      const zones=table?null:grabZones(width,height,model);
       if(x>=0&&y>=0&&x<width&&y<height){
         const hit=zoneAt(x,y)?null:pick(x,y);
         const tile=validSquares.get(hit);
@@ -474,7 +566,7 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
         // follows the pointer on the last deck it passed, never a flat sprite.
         const deck=tile?coords(hit)[axes[2]]:grabbed.deck;
         grabbed.deck=deck;
-        const center=centers[levels.indexOf(deck)]||centers[0];
+        const center=table?(validSquares.get(from)||centers[0]):(centers[levels.indexOf(deck)]||centers[0]);
         const depth=dot(tile||center,camera.forward);
         const foot=atDepth(x,y,depth);
         if(tile){
@@ -484,16 +576,31 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
         const lifted=add(foot,[0,.42,0]);
         drawPiece(ctx,lifted,piece,project,camera,[],from);
       }
-      drawGrabZones(ctx,zones,activeZone,model);
+      if(zones)drawGrabZones(ctx,zones,activeZone,model);
+      if(table)onTableAim?.(x>=0&&y>=0&&x<width&&y<height?{x,y}:null);
     }
     dirtyGeometry=false;
     if(settleFraction>0)invalidate();
   }
   function invalidate() { if(frame===null)frame=requestAnimationFrame(draw); }
+  function indexPicks(){
+    pickBuckets=new Map();
+    for(const item of picks){
+      const bounds=item.bounds||item.points.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity]);
+      const x0=Math.floor(Math.max(0,bounds[0])/40),x1=Math.floor(Math.min(width,bounds[2])/40);
+      const y0=Math.floor(Math.max(0,bounds[1])/40),y1=Math.floor(Math.min(height,bounds[3])/40);
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        const key=x+4096*y;
+        if(!pickBuckets.has(key))pickBuckets.set(key,[]);
+        pickBuckets.get(key).push(item);
+      }
+    }
+  }
   function pick(x,y) {
     // Resolve the frontmost painted tile or visible sculpt, including slab occlusion.
-    for(let i=picks.length-1;i>=0;i--){
-      const item=picks[i];
+    const bucket=pickBuckets.get(Math.floor(x/40)+4096*Math.floor(y/40))||[];
+    for(let i=bucket.length-1;i>=0;i--){
+      const item=bucket[i];
       if(item.faces){
         const [x0,y0,x1,y1]=item.bounds;
         if(x>=x0&&x<=x1&&y>=y0&&y<=y1&&item.faces.some(poly=>inside(x,y,poly)))return item.square;
@@ -513,6 +620,7 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
   }
   function clearHover(){setHover(null);}
   function zoneAt(x,y) {
+    if(model?.tabletop)return null;
     return grabZones(width,height,model).find(z=>x>=z.x&&y>=z.y&&x<z.x+z.w&&y<z.y+z.h);
   }
   function clearZone(){
@@ -532,7 +640,7 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
     },460);
   }
   function finishGrab(){
-    const held=grabbed;grabbed=null;dirtyGeometry=true;clearZone();clearHover();invalidate();return held;
+    const held=grabbed;grabbed=null;if(model.tabletop)onTableAim?.(null);dirtyGeometry=true;clearZone();clearHover();invalidate();return held;
   }
   function cancelGrab(){
     if(!grabbed)return false;
@@ -547,20 +655,42 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
     if(!Number.isFinite(angle))return;
     yaw=(yaw+angle)%TAU;dirtyGeometry=true;clearHover();invalidate();onOrbit?.();
   }
-  function zoom(factor) {
+  function pan(dx,dy) {
+    if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
+    panX+=dx;panY+=dy;dirtyGeometry=true;clearHover();invalidate();
+  }
+  function zoom(factor,anchorX=width/2,anchorY=height/2) {
     if(!Number.isFinite(factor)||factor<=0)return;
-    magnification=clamp(magnification*factor,.70,2.15);dirtyGeometry=true;clearHover();invalidate();
+    const next=clamp(magnification*factor,.70,model?.tabletop?8:3.5);
+    const ratio=next/magnification;
+    pan((anchorX-width/2-panX)*(1-ratio),(anchorY-height/2-panY)*(1-ratio));
+    magnification=next;
+  }
+  function resetCamera(){
+    yaw=model?.tabletop?TABLE_YAW:INITIAL_YAW;pitch=model?.tabletop?TABLE_PITCH:INITIAL_PITCH;
+    magnification=1;panX=0;panY=0;dirtyGeometry=true;clearHover();invalidate();
+  }
+  function focusSquare(square){
+    if(!model?.tabletop)return;
+    if(dirtyGeometry){if(frame!==null)cancelAnimationFrame(frame);draw();}
+    const world=lastTableFrame?.worlds.get(square);
+    if(!world)return;
+    const [x,y]=lastTableFrame.project(world);
+    zoom(Math.max(1,2.3/magnification),x,y);
+    pan(width/2-x,height/2-y);
   }
   function distance() {
     const [a,b]=[...pointers.values()];
     return Math.hypot(a.x-b.x,a.y-b.y);
   }
+  listen('contextmenu',event=>event.preventDefault());
   listen('pointerdown',event=>{
-    if(event.button!==0)return;
+    if(event.button!==0&&event.button!==2)return;
     const [x,y]=at(event);
     canvas.focus({preventScroll:true});
     const source=freshPick(x,y);
-    pointers.set(event.pointerId,{x,y,startX:x,startY:y,source,attempted:false,suppressed:false});
+    const panning=event.button===2||event.shiftKey;
+    pointers.set(event.pointerId,{x,y,startX:x,startY:y,source,panning,attempted:panning,suppressed:false});
     canvas.setPointerCapture(event.pointerId);
     if(pointers.size===2){cancelGrab();pointers.forEach(pointer=>pointer.attempted=true);pinchDistance=distance();gesture=true;clearHover();}
   });
@@ -570,11 +700,15 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
     const dx=x-p.x,dy=y-p.y;p.x=x;p.y=y;
     if(pointers.size>=2){
       const current=distance();
-      if(current>1&&pinchDistance>1)zoom(current/pinchDistance);
+      const [a,b]=[...pointers.values()],cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+      // One touch sample moves half the centroid; then pinch around that new point.
+      pan(dx/2,dy/2);
+      if(current>1&&pinchDistance>1)zoom(current/pinchDistance,cx,cy);
       pinchDistance=current;return;
     }
     if(p.suppressed)return;
     if(Math.hypot(x-p.startX,y-p.startY)>5)gesture=true;
+    if(gesture&&p.panning){pan(dx,dy);canvas.style.cursor='grabbing';return;}
     if(gesture&&!p.attempted){
       p.attempted=true;
       const from=p.source,piece=from==null?0:model.board[from];
@@ -586,18 +720,18 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
     if(grabbed){
       grabbed.x=x;grabbed.y=y;
       const hit=freshPick(x,y);
-      trackZone(x,y);setHover(activeZone?null:hit);
+      if(!model.tabletop)trackZone(x,y);setHover(activeZone?null:hit);
       canvas.style.cursor='grabbing';invalidate();return;
     }
     if(gesture){
-      yaw=(yaw-dx*.009)%TAU;pitch=clamp(pitch+dy*.006,.28,1.12);dirtyGeometry=true;
+      yaw=(yaw-dx*.009)%TAU;pitch=clamp(pitch+dy*.006,model.tabletop?.36:.28,model.tabletop?1.45:1.12);dirtyGeometry=true;
       clearHover();canvas.style.cursor='grabbing';invalidate();onOrbit?.();
     }
   });
   function finishPointer(event,select) {
     if(!pointers.has(event.pointerId))return;
     const [x,y]=at(event),p=pointers.get(event.pointerId);
-    const click=select&&!gesture&&Math.hypot(x-p.startX,y-p.startY)<=5;
+    const click=select&&!p.panning&&!gesture&&Math.hypot(x-p.startX,y-p.startY)<=5;
     pointers.delete(event.pointerId);
     if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
     if(pointers.size===0){gesture=false;pinchDistance=0;}
@@ -624,7 +758,7 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
   listen('pointerleave',()=>{if(!pointers.size)clearHover();});
   listen('wheel',event=>{
     event.preventDefault();
-    if(!grabbed)zoom(Math.exp(-event.deltaY*(event.deltaMode===1?.042:.0025)));
+    if(!grabbed)zoom(Math.exp(-event.deltaY*(event.deltaMode===1?.042:.0025)),...at(event));
   },{passive:false});
   listen('keydown',event=>{
     if(grabbed&&event.key==='Escape'){
@@ -640,14 +774,16 @@ export function createSpatialScene(canvas,{onPick,onHover,onOrbit,onGrab,onDrop,
   canvas.style.cursor='grab';
   return {
     update(next){
-      const navigationChanged=model&&(model.slice!==next.slice || model.layer!==next.layer || model.flipped!==next.flipped || model.axes.join()!==next.axes.join());
-      const changedPosition=model&&(model.board!==next.board || model.axes.join()!==next.axes.join() || model.flipped!==next.flipped);
-      model=next;if(navigationChanged||changedPosition)dirtyGeometry=true;
+      const newViewMode=Boolean(model?.tabletop)!==Boolean(next.tabletop);
+      const navigationChanged=model&&(!next.tabletop&&(model.slice!==next.slice || model.layer!==next.layer) ||
+        model.flipped!==next.flipped || model.axes.join()!==next.axes.join());
+      const changedPosition=model&&(newViewMode || model.board!==next.board || model.axes.join()!==next.axes.join() || model.flipped!==next.flipped);
+      model=next;if(newViewMode)resetCamera();
+      if(navigationChanged||changedPosition)dirtyGeometry=true;
       if(grabbed&&changedPosition){pointers.forEach(pointer=>pointer.suppressed=true);cancelGrab();}
       if(navigationChanged||changedPosition)clearHover();invalidate();
     },
-    rotate,zoom,cancelGrab,
-    reset(){yaw=INITIAL_YAW;pitch=INITIAL_PITCH;magnification=1;dirtyGeometry=true;clearHover();invalidate();},
+    rotate,zoom,pan,focusSquare,cancelGrab,reset:resetCamera,
     destroy(){clearZone();resize.disconnect();events.abort();if(frame!==null)cancelAnimationFrame(frame);}
   };
 }

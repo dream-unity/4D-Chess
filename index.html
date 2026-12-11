@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0c181b">
   <meta name="description" content="Play real four-dimensional chess. Six familiar pieces, four independent spatial axes, and fixed rules. Play the computer or a friend on the same device.">
   <title>4D-Chess · Philosophy of Intelligence</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=tabletop-1">
 </head>
 <body>
   <a class="skip-link" href="#board-region">Skip to chessboard</a>
@@ -22,40 +22,56 @@
     </section>
 
     <div class="workspace">
-      <section class="board-panel" id="board-region" aria-label="Four-dimensional chessboard">
+      <section class="board-panel is-tabletop" id="board-region" aria-label="Four-dimensional chessboard">
         <div class="board-toolbar">
           <div class="view-toggle" role="group" aria-label="Board view">
-            <button type="button" id="spatial-button" aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z M3 11l9 5 9-5 M3 16l9 5 9-5"/></svg>3D board</button>
-            <button type="button" id="overview-button" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>All planes</button>
+            <button type="button" id="tabletop-button" title="All 16 physical chessboards" aria-pressed="true"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 6-3 6 3-6 3-6-3Zm8 5 6-3 6 3-6 3-6-3ZM2 12l6 3 3-1.5M10 17l6 3 6-3M6 4l2-1 6 3m-2 6 4-2 6 3"/></svg>Tabletop</button>
+            <button type="button" id="spatial-button" title="Enlarge one 3D stack" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z M3 11l9 5 9-5 M3 16l9 5 9-5"/></svg>Close-up</button>
+            <button type="button" id="overview-button" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Plane atlas</button>
             <button type="button" id="focus-button" aria-pressed="false"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><path d="M9 9h6v6H9z"/></svg>Focus</button>
           </div>
           <div class="axis-controls"><label class="projection-label">Floor axes <select id="projection" aria-label="Axes shown inside each board"><option value="01">X · Y</option><option value="02">X · Z</option><option value="03">X · W</option><option value="12">Y · Z</option><option value="13">Y · W</option><option value="23">Z · W</option></select></label>
-            <button id="flip-button" class="icon-button" title="Reverse board orientation" aria-label="Reverse board orientation"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></button></div>
+            <button id="flip-button" class="icon-button" title="Reverse board orientation" aria-label="Reverse board orientation"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg></button>
+            <button type="button" id="tabletop-expand" class="board-expand" title="Expand board" aria-label="Expand board" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m-1.5-4.5-6 6M10 20H4v-6m1.5 4.5 6-6"/></svg><span id="tabletop-expand-label">Expand</span></button>
+          </div>
         </div>
         <div class="board-orientation"><p id="orientation-text"></p><span id="board-turn" class="board-turn" aria-hidden="true">White to move</span></div>
         <div id="review-banner" class="review-banner" hidden><span id="review-label"></span><button id="live-button">Return to game →</button></div>
         <div id="lesson-banner" class="lesson-banner" hidden><div><span class="eyebrow">OPTIONAL PRACTICE</span><h2 id="lesson-title"></h2><p id="lesson-goal"></p></div><button id="exit-lesson" class="quiet-button">Back to game</button></div>
         <div id="spatial-container" class="spatial-container">
           <div class="spatial-stage">
-            <canvas id="spatial-canvas" tabindex="0" role="application" aria-label="Interactive three-dimensional chessboard" aria-describedby="spatial-instructions spatial-readout">Use All planes or Focus to play with individual square buttons.</canvas>
+            <canvas id="spatial-canvas" tabindex="0" role="application" aria-label="Interactive three-dimensional chessboard" aria-describedby="tabletop-instructions spatial-readout">Use Plane atlas or Focus to play with individual square buttons.</canvas>
           </div>
           <div class="spatial-instrument">
-            <p id="spatial-readout" class="spatial-readout">Drag a piece to move. Drag empty space to orbit.</p>
+            <div class="spatial-inspection">
+              <canvas id="tabletop-loupe" width="116" height="116" aria-hidden="true" hidden></canvas>
+              <p id="spatial-readout" class="spatial-readout">Drag a piece directly to its destination on any board.</p>
+            </div>
             <div class="camera-controls" role="group" aria-label="Camera controls">
+              <details class="pan-menu"><summary title="Pan camera" aria-label="Pan camera"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg><span>Pan</span></summary>
+                <div class="pan-pad" role="group" aria-label="Pan camera direction">
+                  <button type="button" data-pan="up" title="Pan camera up" aria-label="Pan camera up">↑</button>
+                  <button type="button" data-pan="left" title="Pan camera left" aria-label="Pan camera left">←</button>
+                  <button type="button" data-pan="right" title="Pan camera right" aria-label="Pan camera right">→</button>
+                  <button type="button" data-pan="down" title="Pan camera down" aria-label="Pan camera down">↓</button>
+                </div>
+              </details>
+              <span class="control-divider pan-divider" aria-hidden="true"></span>
               <button type="button" id="spatial-left" aria-label="Rotate camera left" title="Rotate left"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7v5h5M4 12c.6-4.2 4-7 8.2-7 4.7 0 8.3 3 8.3 7s-3.6 7-8.3 7c-2.6 0-4.8-.9-6.4-2.5"/></svg></button>
               <button type="button" id="spatial-right" aria-label="Rotate camera right" title="Rotate right"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5m5 0c-.6-4.2-4-7-8.2-7-4.7 0-8.3 3-8.3 7s3.6 7 8.3 7c2.6 0 4.8-.9 6.4-2.5"/></svg></button>
               <span class="control-divider" aria-hidden="true"></span>
               <button type="button" id="spatial-zoom-out" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button>
               <button type="button" id="spatial-zoom-in" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7v14"/></svg></button>
-              <button type="button" id="spatial-reset" aria-label="Reset camera" title="Reset camera to the starting view"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="m12 8 4 4-4 4-4-4 4-4Z"/></svg></button>
+              <button type="button" id="spatial-reset" aria-label="Fit board to view" title="Fit board to view"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="m12 8 4 4-4 4-4-4 4-4Z"/></svg><span>Fit</span></button>
             </div>
           </div>
-          <div class="spatial-navigation">
+          <div class="spatial-navigation" id="spatial-navigation" hidden>
             <div class="slice-picker"><p class="instrument-label" id="spatial-slice-label">Fourth axis · W slice</p>
               <div id="spatial-slices" class="spatial-slices" role="group" aria-labelledby="spatial-slice-label"></div></div>
             <label class="layer-picker"><span class="instrument-label" id="spatial-layer-label">Z level</span>
               <select id="spatial-layers"><option value="all">All levels</option><option value="0">Level 1</option><option value="1">Level 2</option><option value="2">Level 3</option><option value="3">Level 4</option></select></label>
           </div>
+          <p id="tabletop-instructions" class="sr-only">The tabletop holds four trays with four exposed chessboards on each. Drag your piece to a legal square on any board and release, or tap the piece and then its destination. Drag empty space to orbit. Pinch or scroll the wheel to zoom. Pan with a two-finger drag, Shift-drag, right-button drag, or the Pan control. Fit restores the whole table. Use arrow keys for floor squares, Page Up and Down for levels, and Shift with Page Up and Down for stacks. Enter or Space selects a square. Escape clears selection.</p>
           <p id="spatial-instructions" class="sr-only">Drag a piece to lift it and release on a legal square, or tap the piece and then its destination. While holding a piece, pause at the left or right edge to change slice, or over a level tab at the top to reveal that level. Drag empty space to orbit. Pinch, scroll the wheel, or use the camera buttons to zoom. Use arrow keys to move within a level, Page Up and Page Down to change levels, and Shift with Page Up or Page Down to change slices. Press Enter or Space to select a square. Escape clears the selection.</p>
         </div>
         <div id="boards" class="boards" hidden role="group" aria-label="Sixteen connected chess planes"></div>
@@ -91,22 +107,22 @@
   <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" class="modal small-modal"><div class="modal-heading"><span class="eyebrow">END THIS GAME</span><button class="close-button" data-close aria-label="Cancel resignation">×</button></div><h2 id="confirm-dialog-title">Resign this game?</h2><p class="modal-copy">Your opponent wins. You can still review or export the moves.</p><div class="choice-row"><button class="secondary-button" data-close>Keep playing</button><button id="confirm-resign" class="primary-button">Resign</button></div></dialog>
 
   <dialog id="guide-dialog" aria-labelledby="guide-dialog-title" class="modal guide-modal"><div class="modal-heading"><span class="eyebrow">THE FOUR-DIMENSIONAL BOARD</span><button class="close-button" data-close aria-label="Close guide">×</button></div><h2 id="guide-dialog-title">How to play 4D Chess</h2><p class="modal-copy">Take turns, capture pieces, protect your king, and win by checkmate. All rules stay fixed. The extra dimensions belong to the board.</p><div class="guide-intro">
-      <div class="coordinate-key"><p class="instrument-label">Square notation</p><strong>A1 <span>·</span> Z2 W3</strong><dl><div><dt>X</dt><dd>File A</dd></div><div><dt>Y</dt><dd>Rank 1</dd></div><div><dt>Z</dt><dd>Level 2</dd></div><div><dt>W</dt><dd>Slice 3</dd></div></dl></div>
+      <div class="coordinate-key"><p class="instrument-label">Square notation</p><strong>A1 <span>·</span> Z2 W3</strong><dl><div><dt>X</dt><dd>File A</dd></div><div><dt>Y</dt><dd>Rank 1</dd></div><div><dt>Z</dt><dd>Level 2</dd></div><div><dt>W</dt><dd>Tray 3</dd></div></dl></div>
       <div>
-        <h3>Read the 3D board</h3>
-        <p>With <strong>X · Y</strong> as the floor axes, each checkerboard shows X and Y. The four stacked levels show Z. The four slice buttons show W. Together they cover all 256 squares.</p>
-        <p>Each slice miniature shows its four levels in reading order. Pearl and bronze marks show pieces. Gold marks show legal destinations when hints are on.</p>
-        <h3>Move through the fourth dimension</h3>
-        <p><strong>Drag a piece</strong> to lift it. Release it on a legal square to move. To carry it into another slice, hold it at the left or right edge of the scene until the slice changes. To uncover a square on a particular level, pause over its tab at the top while holding the piece.</p>
-        <p><strong>Tap to move</strong> by selecting your piece and then its destination. Tap or slide across the four slice maps to explore the fourth axis. Your selected piece stays selected as you change slices or levels. With hints on, the selected piece’s destination list brings a legal square into view. Tap it or press Enter to play.</p>
-        <p><strong>Adjust the camera</strong> by dragging empty space to orbit and pinching or scrolling the wheel to zoom. The camera buttons below the board also rotate, zoom and reset the view.</p>
-        <p><strong>All planes</strong> lays out sixteen boards at once. <strong>Focus</strong> enlarges a single plane. Change the floor axes to inspect any of the six pairs.</p>
-        <p><strong>Keyboard</strong> · Use arrow keys for floor squares, Page Up or Down for levels, and Shift with Page Up or Down for slices. Enter or Space selects. Escape clears.</p>
+        <h3>One table, sixteen boards</h3>
+        <p>All 256 squares sit on the table together. With <strong>X · Y</strong> as the floor axes, X and Y locate a square on its checkerboard. W chooses one of the four trays. Each tray contains four boards on shallow terraces, one for each Z level. Read the tray and board labels to locate a position.</p>
+        <p><strong>Drag a piece</strong> to lift it, carry it to a legal square on any board, and release. You can also tap the piece and then tap its destination. With hints on, markers show legal moves and captures. The selected piece’s destination list can bring a square into view. As you carry a piece, the magnifier below the tabletop shows the square under your pointer.</p>
+        <h3>Move around the table</h3>
+        <p>Drag empty space to orbit. Pinch or scroll the wheel to zoom. Slide two fingers together to pan, or hold Shift as you drag with a mouse. The right mouse button also pans. Use the camera controls for discrete adjustments. <strong>Fit</strong> restores the whole table, and <strong>Expand</strong> gives it the full screen.</p>
+        <h3>Other views of the same position</h3>
+        <p><strong>Close-up</strong> enlarges one stack. Tap or slide across the four slice maps to inspect another stack, or choose a level to isolate it. While holding a piece, pause at the left or right rail to switch stacks, or over a top tab to reveal a level.</p>
+        <p><strong>Plane atlas</strong> lays the sixteen boards out as a flat grid. <strong>Focus</strong> enlarges one flat plane. Changing the floor axes redraws the same position using another axis pair.</p>
+        <p><strong>Keyboard</strong> · Use arrow keys for floor squares, Page Up or Down for levels, and Shift with Page Up or Down for stacks. Enter or Space selects. Escape clears.</p>
       </div>
     </div><h3 class="guide-section-title">Six familiar pieces</h3><div id="piece-guide" class="piece-guide"></div><section class="rules-notes"><h3>The pawn's journey</h3><p>White advances one square along <strong>+Y or +W</strong>. Black advances along <strong>−Y or −W</strong>. A pawn captures by taking one of those forward steps together with one step in <strong>±X or ±Z</strong>. It never captures straight ahead.</p><p>Promotion happens only when a pawn reaches the far edge on <strong>both</strong> forward axes: Y=4 and W=4 for White; Y=1 and W=1 for Black. Choose a queen, rook, bishop, or knight.</p><h3>Check, endings, and a few clear boundaries</h3><p>You cannot leave your king in check, move it into an attack, or capture the other king. Checkmate wins; stalemate draws. This variant automatically draws after the same position and turn occur three times, after 100 half-moves without a pawn move or capture, or with only the two kings left.</p><p>There is <strong>no castling, initial double pawn move, or en passant</strong> in this ruleset. These are explicit choices for this compact four-dimensional variant. Two-forward-axis pawns and the starting arrangement are also variant rules.</p><p>Rooks, bishops, and queens stop at the first occupied square on their path. Only knights jump. The king steps along any combination of axes, but still has to be safe. A bishop changes exactly two axes; the queen can also use three- and four-axis diagonals.</p><p>The opening uses the usual sixteen pieces per side. The armies occupy opposite Y/W corners, with their pawn screens one step inward on both axes.</p></section><div class="guide-bottom"><p>Start with a move between planes. The space soon becomes more familiar.</p><button id="guide-practice" class="primary-button">Try a practice position →</button></div></dialog>
 
   <dialog id="practice-dialog" aria-labelledby="practice-dialog-title" class="modal"><div class="modal-heading"><span class="eyebrow">OPTIONAL PRACTICE</span><button class="close-button" data-close aria-label="Close practice">×</button></div><h2 id="practice-dialog-title">Practice positions</h2><p class="modal-copy">Short, handcrafted positions using the same rules as a match. Your current game is kept while you explore.</p><div id="lesson-choices" class="lesson-choices"></div></dialog>
   <noscript><p class="noscript">Please enable JavaScript to play 4D-Chess. The game runs entirely in your browser.</p></noscript>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=tabletop-1"></script>
 </body>
 </html>

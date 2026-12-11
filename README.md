@@ -10,10 +10,11 @@ Play at **https://www.philosophyofintelligence.life/4D-Chess/**. The Games roste
 
 Select one of your pieces, then its destination. Gold markers identify legal moves, including moves on other planes. Choose **How to play** for the full movement guide.
 
-- **3D board** opens on a stack of four X–Y boards. Each level is a Z coordinate. The four W slice maps together show all 256 squares. Tap a map or slide across the strip to explore the fourth axis. Drag empty space to orbit, use the camera controls to zoom or reset, and isolate a level to uncover a square. Your previous choice of board view is remembered.
-- **Pick up and move a chessman** by dragging it with a finger or mouse. While holding it, pause over a side arrow to reach the next fourth-axis slice or over a level tab to uncover that deck. Release on a legal square to play. Releasing elsewhere returns the piece to its original square. Tap-to-move also works.
-- With a piece selected and hints enabled, each slice reports its number of legal destinations across all its levels. Hover or focus a legal square to see its exact axis changes. **Locate a legal destination** brings a square into view. Tap that square or press Enter to play it.
-- **All planes** displays the entire position. **Focus** enlarges one plane and supplies a map of all the others, with legal destination counts.
+- **Tabletop** opens with the entire position in one perspective view. All four W trays share one base. Each tray carries four raised Z boards, each with sixteen X–Y squares. The sixteen boards, all 256 squares and both armies have fixed places on the table. A camera turn changes your viewpoint.
+- **Move a chessman** with one continuous finger or mouse drag from its source to its destination, even when all four coordinates change. A precision loupe enlarges the area under your pointer while you carry it. Release on a legal square to play. You can also tap the piece and destination separately.
+- Drag empty space to orbit. Use a two-finger gesture to pan and pinch to zoom, or Shift-drag/right-drag and scroll with a mouse. **Fit** returns the entire table to view. **Expand** gives the board the full screen.
+- When hints are on, selecting a piece marks legal moves throughout the table. Hover or focus a destination for its exact axis changes. **Locate a legal destination** centres the camera on a square. Tap it or press Enter to play.
+- **Close-up** enlarges one stack, with a slice strip and a level selector. Its edge arrows and level tabs let you change slices and decks during a drag. **Plane atlas** lays out all sixteen planes as grids. **Focus** enlarges one grid with a map of the other planes.
 - **View axes** offers all six choices of two axes inside the small boards. It changes the representation, never the actual coordinates or rules.
 - Play the **computer** as either color, or a **friend on the same device**.
 - **Explorer, Strategist and Challenger** increase the computer's search budget. They are relative levels for this variant, not rated chess strengths.
@@ -61,7 +62,7 @@ The build writes a self-contained static deployment directory to `dist/`. The re
 | `engine.js` | Four-dimensional movement, legal moves, king safety and game outcomes. |
 | `ai.js`, `ai-worker.js` | Iterative legal alpha-beta search with computation limits, running off the UI thread. |
 | `app.js`, `index.html`, `styles.css`, `pieces.js` | Responsive interface, projections, custom vector pieces and controls. |
-| `spatial-scene.js`, `spatial-pieces.js` | Interactive perspective rendering, square picking and the six sculpted chess meshes. |
+| `spatial-scene.js`, `spatial-pieces.js`, `table-layout.js`, `table-loupe.js` | Interactive perspective rendering, square picking the six sculpted chess meshes, tabletop furniture and precision loupe. |
 | `lessons.js` | Five fixed, independently verified practice positions. |
 | `session.js` | Portable move-based saves and validated replay. |
 | `tests/` | Geometry, legality, outcome, AI, lesson and saved-game regression tests. |

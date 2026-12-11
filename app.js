@@ -2,7 +2,8 @@ import { createInitialState, legalMoves, applyMove, inCheck, status, coords, ind
 import { PIECE_NAMES, PIECE_LETTERS, MOVEMENT, pieceSVG } from './pieces.js';
 import { LESSONS, lessonState } from './lessons.js';
 import { serializeGame, restoreGame } from './session.js';
-import { createSpatialScene } from './spatial-scene.js';
+import { createSpatialScene } from './spatial-scene.js?v=tabletop-1';
+import { createTableLoupe } from './table-loupe.js';
 
 const $ = id => document.getElementById(id);
 const AXES = ['X', 'Y', 'Z', 'W'];
@@ -16,12 +17,15 @@ const axisValue = (axis, value) => axis === 0 ? 'ABCD'[value] : String(value + 1
 let states = [createInitialState()];
 let settings = {mode:'ai',level:'club',human:1};
 let notes = '', resigned = null, selected = null, reviewIndex = null;
-let view = 'spatial';
+const VIEWS = ['tabletop', 'closeup', 'overview', 'focus'];
+let view = 'tabletop';
 let projection = [0,1], flipped = false, hints = true, coordinates = true;
 let focusedSquare = indexOf(0,0,1,0), planeAnchor = coords(focusedSquare);
 let spatialScene = null, isolatedLayer = false, keyboardFocus = false;
 let spatialModel = null, hoveredSquare = null;
 let heldPiece = null;
+let tableLoupe = null;
+function usesScene() { return view === 'tabletop' || view === 'closeup'; }
 let worker = null, workerTimer = null, requestId = 0, thinking = false, aiFailed = false;
 let pendingPromotion = null, lesson = null, lessonPosition = null, lessonSolved = false;
 let toastTimer = null, lastAnnouncement = '', storageAvailable = true;
@@ -48,7 +52,7 @@ function save() {
   $('save-badge').textContent = storageAvailable ? 'Saved on device' : 'Export to save';
 }
 function saveView() {
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify({view,projection,flipped,hints,coordinates})); } catch {}
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify({layoutVersion:2,view,projection,flipped,hints,coordinates})); } catch {}
 }
 function load() {
   try {
@@ -58,7 +62,9 @@ function load() {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
     if (v && typeof v === 'object') {
-      if (['spatial','focus','overview'].includes(v.view)) view=v.view;
+      // Older builds saved a one-slice camera. Introduce the full table once,
+      // then honour any view explicitly chosen in this build.
+      if (v.layoutVersion === 2 && VIEWS.includes(v.view)) view = v.view;
       if (Array.isArray(v.projection) && ['01','02','03','12','13','23'].includes(v.projection.join(''))) projection=v.projection;
       for (const key of ['flipped','hints','coordinates']) if (typeof v[key] !== 'boolean') delete v[key];
       flipped=v.flipped ?? flipped; hints=v.hints ?? hints; coordinates=v.coordinates ?? coordinates;
@@ -67,7 +73,9 @@ function load() {
   if (states.length > 1) planeAnchor = coords(liveState().lastMove.to);
   else if (settings.human === -1) planeAnchor = [0,3,1,3];
   focusedSquare = indexOf(...planeAnchor);
-  if (new URLSearchParams(location.search).get('view') === 'spatial') view = 'spatial';
+  const requested = new URLSearchParams(location.search).get('view');
+  if (requested === 'spatial') view = 'tabletop';
+  else if (VIEWS.includes(requested)) view = requested;
   $('notes').value=notes;
   $('difficulty').value=settings.level;
   $('projection').value=projection.join('');
@@ -114,7 +122,7 @@ function axisDelta(from, to) {
 }
 
 function updateSpatialReadout() {
-  if (!spatialModel || view !== 'spatial') return;
+  if (!spatialModel || !usesScene()) return;
   const {board, destinations, lastMove, checkSquare} = spatialModel;
   const square = hoveredSquare ?? (keyboardFocus ? focusedSquare : null);
   let label;
@@ -177,24 +185,37 @@ function renderSpatial(allMoves, checkSquare) {
   const targets = allMoves.filter(move => move.from === selected);
   const destinations = new Set(targets.map(move => move.to));
   const slice = planeAnchor[d];
-  const layer = isolatedLayer ? planeAnchor[c] : null;
-  // Keep the keyboard cursor inside the visible volume after review, undo or a computer reply.
-  const cursor = coords(focusedSquare);
-  cursor[d] = slice;
-  if (isolatedLayer) cursor[c] = layer;
-  focusedSquare = indexOf(...cursor);
+  const layer = view === 'closeup' && isolatedLayer ? planeAnchor[c] : null;
+  const axes = [...projection, c, d];
+  if (view === 'closeup') {
+    const cursor = coords(focusedSquare);
+    cursor[d] = slice;
+    if (layer !== null) cursor[c] = layer;
+    focusedSquare = indexOf(...cursor);
+  }
+  const model = {board:state.board, axes, slice, layer, tabletop:view === 'tabletop', selected,
+    destinations, checkSquare, lastMove:state.lastMove, flipped, hints, coordinates, focusedSquare, keyboardFocus};
+  if (view === 'closeup') updateSliceMaps(model);
+  if (!spatialModel || spatialModel.tabletop !== model.tabletop || spatialModel.board !== state.board ||
+      (view === 'closeup' && (spatialModel.slice !== slice || spatialModel.layer !== layer)) ||
+      spatialModel.axes.join() !== axes.join() || spatialModel.flipped !== flipped) hoveredSquare = null;
+  spatialModel = model;
+  spatialScene.update(model);
+  updateSpatialReadout();
+}
+
+function updateSliceMaps(model) {
+  const {board, destinations, axes, slice, layer} = model;
+  const [, , c, d] = axes;
   const pieceCounts = [0, 0, 0, 0], moveCounts = [0, 0, 0, 0];
-  state.board.forEach((piece, i) => { if (piece) pieceCounts[coords(i)[d]]++; });
+  board.forEach((piece, i) => { if (piece) pieceCounts[coords(i)[d]]++; });
   destinations.forEach(i => moveCounts[coords(i)[d]]++);
 
   $('spatial-slice-label').textContent = `${AXES[d]} slices`;
   $('spatial-layer-label').textContent = `${AXES[c]} levels`;
   const levelSelect = $('spatial-layers');
   for (let i = 0; i < 4; i++) levelSelect.options[i + 1].textContent = `${AXES[c]}${axisValue(c, i)} only`;
-  levelSelect.value = isolatedLayer ? String(layer) : 'all';
-  const axes = [...projection, c, d];
-  const model = {board:state.board, axes, slice, layer, selected, destinations, checkSquare,
-    lastMove:state.lastMove, flipped, hints, coordinates, focusedSquare, keyboardFocus};
+  levelSelect.value = layer === null ? 'all' : String(layer);
   for (const button of $('spatial-slices').children) {
     const i = Number(button.dataset.slice);
     const hasMoves = hints && moveCounts[i] > 0;
@@ -209,13 +230,6 @@ function renderSpatial(allMoves, checkSquare) {
     button.setAttribute('aria-label', `${name}, ${detail} across all four levels`);
     drawSliceMap(button.querySelector('canvas'), model, i);
   }
-  if (!spatialModel || spatialModel.board !== state.board || spatialModel.slice !== slice ||
-      spatialModel.layer !== layer || spatialModel.axes.join() !== axes.join() || spatialModel.flipped !== flipped) {
-    hoveredSquare = null;
-  }
-  spatialModel = model;
-  spatialScene.update(spatialModel);
-  updateSpatialReadout();
 }
 
 function renderBoard(allMoves, outcome) {
@@ -225,12 +239,20 @@ function renderBoard(allMoves, outcome) {
   $('board-region').classList.toggle('coordinates-hidden',!coordinates);
   $('overview-button').setAttribute('aria-pressed',String(view==='overview'));
   $('focus-button').setAttribute('aria-pressed',String(view==='focus'));
-  $('spatial-button').setAttribute('aria-pressed',String(view==='spatial'));
-  $('spatial-container').hidden=view!=='spatial';
+  $('spatial-button').setAttribute('aria-pressed',String(view==='closeup'));
+  $('tabletop-button').setAttribute('aria-pressed',String(view==='tabletop'));
+  $('board-region').classList.toggle('is-tabletop', view==='tabletop');
+  $('spatial-container').hidden = !usesScene();
+  $('spatial-navigation').hidden = view !== 'closeup';
+  $('tabletop-expand').hidden = view !== 'tabletop';
+  $('spatial-canvas').setAttribute('aria-describedby',
+    (view === 'tabletop' ? 'tabletop-instructions' : 'spatial-instructions') + ' spatial-readout');
   $('boards').hidden=view!=='overview'; $('focus-container').hidden=view!=='focus';
   $('orientation-text').textContent=`Inside: ${AXES[a]} ${flipped?'←':'→'} · ${AXES[b]} ${flipped?'↓':'↑'}     Between boards: ${AXES[c]} ${flipped?'←':'→'} · ${AXES[d]} ${flipped?'↓':'↑'}`;
-  if (view==='spatial') {
-    $('orientation-text').textContent=`Board ${AXES[a]} · ${AXES[b]}　/　Levels ${AXES[c]}　/　Slices ${AXES[d]}`;
+  if (usesScene()) {
+    $('orientation-text').textContent = view === 'tabletop'
+      ? `Squares ${AXES[a]} · ${AXES[b]}　/　Levels ${AXES[c]}　/　Trays ${AXES[d]}`
+      : `Board ${AXES[a]} · ${AXES[b]}　/　Levels ${AXES[c]}　/　Slices ${AXES[d]}`;
     renderSpatial(allMoves, checkSquare);
   } else if (view==='overview') {
     $('boards').innerHTML=rowOrder.map(y=>cols.map(x=>planeHTML(x,y,allMoves,checkSquare)).join('')).join('');
@@ -265,7 +287,7 @@ function renderSelection(allMoves) {
   const count=new Set(allMoves.filter(m=>m.from===selected).map(m=>m.to)).size;
   $('selection-title').textContent='Selected piece';$('selection-count').textContent=`${count} DESTINATION${count===1?'':'S'}`;
   $('selection-content').innerHTML=`<div class="selected-piece">${pieceSVG(piece)}<div><h3>${colorName(Math.sign(piece))} ${PIECE_NAMES[Math.abs(piece)].toLowerCase()}</h3><p>${squareName(selected)}</p></div></div><p class="movement-description">${MOVEMENT[Math.abs(piece)]}</p>${count===0?'<p class="setting-note">This piece has no legal move in the current position.</p>':''}`;
-  if (view === 'spatial' && hints && count > 0) {
+  if (usesScene() && hints && count > 0) {
     const destinations = [...new Set(allMoves.filter(m => m.from === selected).map(m => m.to))].sort((a,b) => a-b);
     const options = destinations.map(to => `<option value="${to}">${squareName(to)} · ${axisDelta(selected,to)}${state.board[to] ? ' · Capture' : ''}</option>`);
     $('selection-content').insertAdjacentHTML('beforeend', `<label class="destination-picker">Locate a legal destination<select id="spatial-destination"><option value="">Choose a square…</option>${options.join('')}</select></label>`);
@@ -318,13 +340,14 @@ function renderStatus(outcome) {
   if(aiFailed&&!lesson&&reviewIndex===null&&!outcome.over){const retry=document.createElement('button');retry.id='ai-retry';retry.className='secondary-button';retry.textContent='Retry computer move';retry.addEventListener('click',()=>{aiFailed=false;startAI();});$('status-detail').after(retry);}
   if(lessonSolved)$('board-instruction').textContent='Solved. Return to your game whenever you are ready.';
   else if(reviewIndex!==null)$('board-instruction').textContent='Review mode. Return to the game to make a move.';
+  else if(heldPiece && view === 'tabletop')$('board-instruction').textContent='Carry the piece to any visible square. Release to play.';
   else if(heldPiece)$('board-instruction').textContent='Pause over a slice arrow or a level tab to carry the piece across the board.';
   else if(selected!==null)$('board-instruction').textContent=hints?'Choose a marked square, including on another plane.':'Choose a destination. Legal-move markers are switched off.';
-  else $('board-instruction').textContent=view==='spatial'?'Drag a piece to move. Drag empty space to orbit.':'Select a piece, then its destination.';
+  else $('board-instruction').textContent=usesScene()?'Drag a piece to move. Drag empty space to orbit.':'Select a piece, then its destination.';
   announce(`${title}. ${detail}`);
 }
 function render() {
-  if (heldPiece && (view !== 'spatial' || currentState() !== heldPiece.position ||
+  if (heldPiece && (view !== heldPiece.view || currentState() !== heldPiece.position ||
       reviewIndex !== null || resigned !== null || selected !== heldPiece.from ||
       projection.join('') !== heldPiece.projection || flipped !== heldPiece.flipped)) {
     isolatedLayer = heldPiece.isolated;
@@ -405,7 +428,10 @@ function showPractice() {
 function startLesson(id) {
   const candidate=LESSONS.find(l=>l.id===id);if(!candidate)return;
   stopAI();aiFailed=false;lesson=candidate;lessonPosition=lessonState(lesson);lessonSolved=false;selected=null;reviewIndex=null;planeAnchor=coords(lesson.solution.from);focusedSquare=lesson.solution.from;
-  $('practice-dialog').close();render();$('board-region').scrollIntoView({block:'start',behavior:'smooth'});
+  $('practice-dialog').close();
+  if (view === 'tabletop') spatialScene.reset();
+  render();
+  $('board-region').scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 }
 function exitLesson() {lesson=null;lessonPosition=null;lessonSolved=false;selected=null;planeAnchor=coords(liveState().lastMove?.to??indexOf(0,0,1,0));render();startAI();}
 function undo() {
@@ -429,6 +455,7 @@ function beginNewGame(event){
   settings={mode:form.elements.mode.value,level:form.elements.level.value,human:Number(form.elements.side.value)};
   states=[createInitialState()];notes='';resigned=null;selected=null;reviewIndex=null;lesson=null;lessonPosition=null;lessonSolved=false;aiFailed=false;
   planeAnchor=settings.human===-1&&settings.mode==='ai'?[0,3,1,3]:[0,0,1,0];focusedSquare=indexOf(...planeAnchor);
+  if (view === 'tabletop') spatialScene.reset();
   $('notes').value='';$('difficulty').value=settings.level;$('new-dialog').close();save();render();startAI();
 }
 function exportGame(){
@@ -444,6 +471,7 @@ async function importGame(event){
     const restored=restoreGame(JSON.parse(await file.text()));
     if(states.length>1&&!window.confirm('Replace the current game with this saved game? Export the current game first if you want to keep it.'))return;
     stopAI();({states,settings,notes,resigned}=restored);selected=null;reviewIndex=null;lesson=null;lessonPosition=null;lessonSolved=false;aiFailed=false;
+    if (view === 'tabletop') spatialScene.reset();
     planeAnchor=coords(liveState().lastMove?.to??indexOf(0,0,1,0));$('notes').value=notes;$('difficulty').value=settings.level;save();render();startAI();showToast('Saved game restored. Every move was checked.');
   }catch(error){showToast(error.message||'This file is not a valid 4D-Chess save.');}
   finally{event.target.value='';}
@@ -472,7 +500,10 @@ function keyboardBoard(event){
   else if(event.key==='ArrowDown')q[b]-=direction;
   else if(event.key==='PageUp')q[event.shiftKey?d:c]+=spatial ? 1 : direction;
   else if(event.key==='PageDown')q[event.shiftKey?d:c]-=spatial ? 1 : direction;
-  else if(event.key==='Escape'){event.preventDefault();selected=null;render();return;}
+  else if(event.key==='Escape'){
+    if (selected === null && $('board-region').classList.contains('is-expanded')) { leaveExpanded(); return; }
+    event.preventDefault();selected=null;render();return;
+  }
   else changed=false;
   if(!changed)return;event.preventDefault();
   const next=indexOf(...q);if(next<0)return;
@@ -485,7 +516,7 @@ function grabChessman(from) {
   if (heldPiece || reviewIndex !== null || lessonSolved || thinking || currentStatus().over ||
       Math.sign(position.board[from]) !== position.turn ||
       (!lesson && settings.mode === 'ai' && settings.human !== position.turn)) return false;
-  heldPiece = {from, position, anchor:planeAnchor.slice(), isolated:isolatedLayer,
+  heldPiece = {from, position, view, anchor:planeAnchor.slice(), isolated:isolatedLayer,
     projection:projection.join(''), flipped};
   selected = focusedSquare = from;
   planeAnchor = coords(from);
@@ -500,7 +531,7 @@ function finishGrab(to) {
   heldPiece = null;
   isolatedLayer = grab.isolated;
   hoveredSquare = null;
-  if (view !== 'spatial' || currentState() !== grab.position) return;
+  if (view !== grab.view || currentState() !== grab.position) return;
   // Revalidate on release. Only the normal move path can commit a turn or ask for promotion.
   if (to != null && legalMoves(grab.position, grab.from).some(move => move.to === to)) {
     planeAnchor = coords(to);
@@ -559,10 +590,40 @@ function bindSliceStrip(strip) {
   });
 }
 
+function setExpanded(expanded) {
+  $('board-region').classList.toggle('is-expanded', expanded);
+  $('tabletop-expand').setAttribute('aria-pressed', String(expanded));
+  $('tabletop-expand').setAttribute('aria-label', expanded ? 'Exit expanded table' : 'Expand table');
+  $('tabletop-expand-label').textContent = expanded ? 'Exit' : 'Expand';
+}
+
+function leaveExpanded() {
+  if (document.fullscreenElement === $('board-region')) document.exitFullscreen().catch(() => {});
+  setExpanded(false);
+}
+
+function changeView(next) {
+  if (view === next) return;
+  if (heldPiece) spatialScene.cancelGrab();
+  if (view === 'tabletop') {
+    leaveExpanded();
+    tableLoupe?.hide();
+  }
+  view = next;
+  if (selected !== null) planeAnchor = coords(selected);
+  saveView();
+  render();
+}
+
 function initSpatial() {
   const canvas = $('spatial-canvas');
   try {
+    tableLoupe = createTableLoupe(canvas, $('tabletop-loupe'));
     spatialScene = createSpatialScene(canvas, {
+      onTableAim(point) {
+        if (point && view === 'tabletop') tableLoupe.show(point);
+        else tableLoupe.hide();
+      },
       onPick(square) {
         keyboardFocus = false;
         planeAnchor = coords(square);
@@ -574,14 +635,14 @@ function initSpatial() {
       },
       onCancelGrab() { finishGrab(null); },
       onDragSlice(direction) {
-        if (!heldPiece) return;
+        if (!heldPiece || view !== 'closeup') return;
         const axis = otherAxes()[1], next = planeAnchor[axis] + direction;
         if (next < 0 || next > 3) return;
         planeAnchor[axis] = next;
         render();
       },
       onDragLevel(level) {
-        if (!heldPiece || !Number.isInteger(level) || level < 0 || level > 3) return;
+        if (!heldPiece || view !== 'closeup' || !Number.isInteger(level) || level < 0 || level > 3) return;
         isolatedLayer = true;
         planeAnchor[otherAxes()[0]] = level;
         render();
@@ -593,9 +654,11 @@ function initSpatial() {
     });
   } catch (error) {
     console.warn('3D board initialization failed', error);
-    if (view === 'spatial') view = 'focus';
-    $('spatial-button').disabled = true;
-    $('spatial-button').title = 'The 3D canvas is unavailable on this device';
+    if (usesScene()) view = 'overview';
+    for (const id of ['tabletop-button','spatial-button']) {
+      $(id).disabled = true;
+      $(id).title = 'The 3D canvas is unavailable on this device';
+    }
     return;
   }
   const sliceButtons = $('spatial-slices');
@@ -616,7 +679,30 @@ function initSpatial() {
     if (isolatedLayer) planeAnchor[otherAxes()[0]] = Number(event.target.value);
     render();
   });
-  $('spatial-button').addEventListener('click', () => { view = 'spatial'; saveView(); render(); });
+  $('tabletop-button').addEventListener('click', () => changeView('tabletop'));
+  $('spatial-button').addEventListener('click', () => changeView('closeup'));
+  const region = $('board-region');
+  $('tabletop-expand').addEventListener('click', async () => {
+    if (region.classList.contains('is-expanded')) { leaveExpanded(); return; }
+    // A fixed, viewport-sized board also works when embedded or on browsers
+    // without element fullscreen. A second press always restores the page.
+    setExpanded(true);
+    try {
+      if (document.fullscreenEnabled && region.requestFullscreen) await region.requestFullscreen();
+    } catch { /* The expanded board already fills the viewport. */ }
+  });
+  document.addEventListener('fullscreenchange', () => setExpanded(document.fullscreenElement === region));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]') &&
+        region.classList.contains('is-expanded') && !document.fullscreenElement) leaveExpanded();
+  });
+  for (const button of document.querySelectorAll('[data-pan]')) {
+    const direction = {left:[-1,0], right:[1,0], up:[0,-1], down:[0,1]}[button.dataset.pan];
+    if (direction) button.addEventListener('click', () => {
+      const step = Math.min(canvas.clientWidth,canvas.clientHeight) * .18;
+      spatialScene.pan(direction[0] * step, direction[1] * step);
+    });
+  }
   $('spatial-left').addEventListener('click', () => spatialScene.rotate(-Math.PI / 8));
   $('spatial-right').addEventListener('click', () => spatialScene.rotate(Math.PI / 8));
   $('spatial-zoom-in').addEventListener('click', () => spatialScene.zoom(1.18));
@@ -628,7 +714,7 @@ function initSpatial() {
   }, true);
   const updateCursor = visible => {
     keyboardFocus = visible;
-    if (spatialModel && view === 'spatial') {
+    if (spatialModel && usesScene()) {
       spatialModel = {...spatialModel, keyboardFocus};
       spatialScene.update(spatialModel);
       updateSpatialReadout();
@@ -640,11 +726,13 @@ function initSpatial() {
     if (event.target.id !== 'spatial-destination' || event.target.value === '') return;
     focusedSquare = Number(event.target.value);
     planeAnchor = coords(focusedSquare);
-    isolatedLayer = true;
+    if (view === 'closeup') isolatedLayer = true;
     hoveredSquare = null;
-    canvas.focus();
+    canvas.focus({preventScroll:true});
     keyboardFocus = true;
     render();
+    if (view === 'tabletop') spatialScene.focusSquare(focusedSquare);
+    canvas.scrollIntoView({block:'nearest'});
     announce(`${$('spatial-readout').textContent}. Press Enter or tap the square to play.`);
   });
 }
@@ -656,8 +744,8 @@ function init(){
   document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}}));
   for(const id of ['boards','focus-board']){$(id).addEventListener('click',event=>{const square=event.target.closest('[data-square]');if(square){selectSquare(Number(square.dataset.square));return;}const plane=event.target.closest('[data-plane]');if(plane)selectPlane(plane.dataset.plane);});$(id).addEventListener('keydown',keyboardBoard);}
   $('plane-map').addEventListener('click',event=>{const plane=event.target.closest('[data-plane]');if(plane)selectPlane(plane.dataset.plane);});
-  $('overview-button').addEventListener('click',()=>{view='overview';saveView();render();});
-  $('focus-button').addEventListener('click',()=>{view='focus';if(selected!==null)planeAnchor=coords(selected);saveView();render();});
+  $('overview-button').addEventListener('click',()=>changeView('overview'));
+  $('focus-button').addEventListener('click',()=>changeView('focus'));
   $('projection').addEventListener('change',event=>{projection=event.target.value.split('').map(Number);if(selected!==null)planeAnchor=coords(selected);saveView();render();});
   $('flip-button').addEventListener('click',()=>{flipped=!flipped;saveView();render();});
   $('guide-button').addEventListener('click',()=>$('guide-dialog').showModal());
