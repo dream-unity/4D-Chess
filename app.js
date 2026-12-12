@@ -41,12 +41,14 @@ let flipped = false;
 let hints = true;
 let coordinates = true;
 let sightlines = true;
-let deckSpread = 1.85;
+let deckSpread = 1.95;
 let dockCollapsed = false;
 let drawerOpen = false;
 let hoveredSquare = null;
 let focusedSquare = indexOf(0, 0, 1, 0);
 let lastGameOverKey = null;
+let cameraPresetIdx = 0;
+const CAMERA_PRESETS = ['gallery', 'white', 'top'];
 
 // --- Engine / Worker / Audio ---
 let board3d = null;
@@ -845,6 +847,19 @@ function init3D() {
       onPick(sq) {
         selectSquare(sq);
       },
+      onCameraChange({ yaw, pitch }) {
+        const xy = $('compass-xy');
+        if (xy) {
+          const deg = (yaw * 180) / Math.PI;
+          xy.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+        }
+        const zLine = $('compass-z-line');
+        if (zLine) {
+          const zLen = 14 * Math.cos(pitch * 0.7);
+          zLine.setAttribute('x2', (36 - zLen * 0.72).toFixed(1));
+          zLine.setAttribute('y2', (36 - zLen * 0.86).toFixed(1));
+        }
+      },
     });
   } catch (err) {
     console.warn('WebGL 3D board unavailable, falling back to 2D Atlas:', err);
@@ -926,6 +941,11 @@ function init() {
 
   $('projection').addEventListener('change', event => {
     projection = event.target.value.split('').map(Number);
+    const [a, b, c, d] = fullAxes();
+    if ($('compass-a')) $('compass-a').textContent = AXES[a];
+    if ($('compass-b')) $('compass-b').textContent = AXES[b];
+    if ($('compass-c')) $('compass-c').textContent = AXES[c];
+    if ($('compass-d')) $('compass-d').textContent = AXES[d];
     sound.playMorph();
     saveView();
     render();
@@ -942,7 +962,18 @@ function init() {
     saveView();
     render();
   });
-  $('spatial-reset').addEventListener('click', () => board3d?.fitCamera(false));
+  $('camera-angle-btn')?.addEventListener('click', () => {
+    cameraPresetIdx = (cameraPresetIdx + 1) % CAMERA_PRESETS.length;
+    board3d?.setCameraPreset(CAMERA_PRESETS[cameraPresetIdx], false);
+  });
+  $('axis-compass')?.addEventListener('click', () => {
+    cameraPresetIdx = 0;
+    board3d?.fitCamera(false);
+  });
+  $('spatial-reset').addEventListener('click', () => {
+    cameraPresetIdx = 0;
+    board3d?.fitCamera(false);
+  });
   $('undo-button').addEventListener('click', undo);
   $('sound-button').addEventListener('click', () => {
     sound.setMuted(!sound.isMuted());

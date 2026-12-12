@@ -42,7 +42,56 @@ function makeCanvasTexture(size, drawFn, { srgb = true, repeat = 1, anisotropy =
   return tex;
 }
 
-function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, seed }) {
+/**
+ * Custom dark-gallery luxury studio HDR environment (replaces washed-out RoomEnvironment).
+ * Narrow overhead warm softbox, cool architectural rim strip, warm side bounce, and deep dark gallery walls.
+ */
+export function createStudioEnvironment(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x05090c);
+
+  // Dark matte gallery dome so glass & obsidian never wash out to milky white
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(42, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x070d11, side: THREE.BackSide }),
+  );
+  envScene.add(dome);
+
+  const addPanel = (color, intensity, w, h, pos, lookAt) => {
+    const c = new THREE.Color(color).multiplyScalar(intensity);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }),
+    );
+    mesh.position.set(...pos);
+    mesh.lookAt(...lookAt);
+    envScene.add(mesh);
+  };
+
+  // Primary overhead warm gallery light-bar (creates crisp luxury specular ribbons along pieces & brass)
+  addPanel(0xfff0d4, 2.8, 22, 4.2, [0, 18, 4], [0, 0, 0]);
+  // Secondary narrow key softbox from front-left (sculpts warm alabaster dimension without clipping)
+  addPanel(0xffe1b5, 1.95, 11, 8, [-18, 12, 12], [0, 2, 0]);
+  // Cool architectural ice-teal rim strip behind right (carves razor-sharp silhouettes on obsidian pieces)
+  addPanel(0x7cc8d6, 2.15, 16, 6.5, [18, 10, -16], [0, 2, 0]);
+  // Subtle warm bronze horizon accent far-left-back
+  addPanel(0xd4a462, 1.25, 12, 4.5, [-16, 5, -16], [0, 1, 0]);
+  // Subtle floor bounce to prevent dead black undersides
+  addPanel(0x16242b, 0.75, 28, 28, [0, -12, 0], [0, 0, 0]);
+
+  const rt = pmrem.fromScene(envScene, 0.035);
+  pmrem.dispose();
+  envScene.traverse(obj => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) obj.material.dispose();
+  });
+  return rt;
+}
+
+function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, veinStrength = 0.36, seed }) {
   const size = 256;
   const albedo = makeCanvasTexture(
     size,
@@ -50,15 +99,15 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, seed }) {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const n = fbm(x * 0.032, y * 0.032, seed);
-          const wave = Math.sin(x * 0.055 + y * 0.038 + n * 5.2);
-          const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 3.8), 2.4);
-          const grain = (hash2D(x, y, seed + 7) - 0.5) * 0.04;
+          const n = fbm(x * 0.028, y * 0.028, seed);
+          const wave = Math.sin(x * 0.048 + y * 0.032 + n * 5.6);
+          const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 4.2), 2.8);
+          const grain = (hash2D(x, y, seed + 7) - 0.5) * 0.035;
           const t = Math.max(0, Math.min(1, n + grain));
           const off = (y * s + x) * 4;
           for (let c = 0; c < 3; c++) {
             const base = baseA[c] + (baseB[c] - baseA[c]) * t;
-            img.data[off + c] = Math.round(base * (1 - vein * 0.42) + veinColor[c] * vein * 0.42);
+            img.data[off + c] = Math.round(base * (1 - vein * veinStrength) + veinColor[c] * vein * veinStrength);
           }
           img.data[off + 3] = 255;
         }
@@ -74,7 +123,7 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, seed }) {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const n = fbm(x * 0.06, y * 0.06, seed + 41);
+          const n = fbm(x * 0.055, y * 0.055, seed + 41);
           const val = Math.round(Math.max(0, Math.min(255, n * 255)));
           const off = (y * s + x) * 4;
           img.data[off] = img.data[off + 1] = img.data[off + 2] = val;
@@ -88,7 +137,10 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, seed }) {
   return { albedo, bump };
 }
 
-function makeWalnutMaps(anisotropy) {
+/**
+ * Rich, organic ebonized dark walnut woodgrain (low-frequency cathedral waves + fine dark pores, zero laminate stripes).
+ */
+function makeEbonizedWalnutMaps(anisotropy) {
   const size = 256;
   const albedo = makeCanvasTexture(
     size,
@@ -96,20 +148,21 @@ function makeWalnutMaps(anisotropy) {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const warp = fbm(x * 0.018, y * 0.09, 5) * 4.2;
-          const rings = Math.sin(y * 0.26 + warp) * 0.5 + 0.5;
-          const pore = Math.pow(valueNoise(x * 0.05, y * 0.52, 19), 1.8);
-          const t = rings * 0.62 + pore * 0.38;
+          const n1 = fbm(x * 0.012, y * 0.055, 7);
+          const n2 = fbm(x * 0.035, y * 0.14, 23);
+          const cathedral = Math.sin((y * 0.085 + n1 * 6.5) + Math.sin(x * 0.025) * 1.4) * 0.5 + 0.5;
+          const pore = valueNoise(x * 0.06, y * 0.42, 41) < 0.22 ? 0.65 : 1.0;
+          const t = (cathedral * 0.52 + n2 * 0.48) * pore;
           const off = (y * s + x) * 4;
-          img.data[off] = Math.round(24 + t * 44);
-          img.data[off + 1] = Math.round(14 + t * 26);
-          img.data[off + 2] = Math.round(10 + t * 17);
+          img.data[off] = Math.round(18 + t * 30);
+          img.data[off + 1] = Math.round(11 + t * 18);
+          img.data[off + 2] = Math.round(8 + t * 12);
           img.data[off + 3] = 255;
         }
       }
       ctx.putImageData(img, 0, 0);
     },
-    { srgb: true, repeat: 2, anisotropy },
+    { srgb: true, repeat: 1, anisotropy },
   );
 
   const bump = makeCanvasTexture(
@@ -118,8 +171,8 @@ function makeWalnutMaps(anisotropy) {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const streak = valueNoise(x * 0.04, y * 0.45, 73);
-          const val = Math.round(streak * 255);
+          const grain = valueNoise(x * 0.04, y * 0.36, 73);
+          const val = Math.round(grain * 255);
           const off = (y * s + x) * 4;
           img.data[off] = img.data[off + 1] = img.data[off + 2] = val;
           img.data[off + 3] = 255;
@@ -127,9 +180,8 @@ function makeWalnutMaps(anisotropy) {
       }
       ctx.putImageData(img, 0, 0);
     },
-    { srgb: false, repeat: 2, anisotropy },
+    { srgb: false, repeat: 1, anisotropy },
   );
-
   return { albedo, bump };
 }
 
@@ -139,9 +191,9 @@ function makeBrushedMetalBump(anisotropy) {
     (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
-        const rowBias = (hash2D(0, y, 88) - 0.5) * 60;
+        const rowBias = (hash2D(0, y, 88) - 0.5) * 52;
         for (let x = 0; x < s; x++) {
-          const v = Math.max(0, Math.min(255, Math.round(128 + rowBias + (hash2D(x, y, 91) - 0.5) * 32)));
+          const v = Math.max(0, Math.min(255, Math.round(128 + rowBias + (hash2D(x, y, 91) - 0.5) * 26)));
           const off = (y * s + x) * 4;
           img.data[off] = img.data[off + 1] = img.data[off + 2] = v;
           img.data[off + 3] = 255;
@@ -157,10 +209,10 @@ function makeContactShadowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(3, 8, 10, 0.72)');
-  grad.addColorStop(0.55, 'rgba(3, 8, 10, 0.34)');
-  grad.addColorStop(1, 'rgba(3, 8, 10, 0)');
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(2, 5, 7, 0.78)');
+  grad.addColorStop(0.52, 'rgba(2, 5, 7, 0.38)');
+  grad.addColorStop(1, 'rgba(2, 5, 7, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -172,11 +224,11 @@ export function makeStudioFloorTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(256, 256, 28, 256, 256, 252);
-  grad.addColorStop(0, 'rgba(26, 46, 52, 0.72)');
-  grad.addColorStop(0.36, 'rgba(17, 32, 38, 0.44)');
-  grad.addColorStop(0.68, 'rgba(10, 20, 24, 0.14)');
-  grad.addColorStop(1, 'rgba(8, 17, 20, 0)');
+  const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 250);
+  grad.addColorStop(0, 'rgba(22, 37, 44, 0.82)');
+  grad.addColorStop(0.34, 'rgba(13, 24, 30, 0.50)');
+  grad.addColorStop(0.68, 'rgba(7, 13, 17, 0.14)');
+  grad.addColorStop(1, 'rgba(5, 9, 12, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
   const tex = new THREE.CanvasTexture(canvas);
@@ -186,41 +238,37 @@ export function makeStudioFloorTexture() {
 }
 
 /**
- * Generates an engraved brass-on-obsidian coordinate plaque CanvasTexture
- * (e.g. "W1", "Z3", "A B C D") sharp at grazing viewing angles.
+ * Flush brushed-bronze architectural monolith medallion texture (zero grey stickers).
  */
-export function makePlaqueTexture(text, anisotropy = 4, { accent = '#f3d89c', bg = '#121f22', border = '#b9975a' } = {}) {
+export function makeMonolithPlaqueTexture(text, anisotropy = 4, { compact = false } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 112;
+  canvas.width = compact ? 160 : 256;
+  canvas.height = compact ? 84 : 96;
   const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
 
+  // Deep satin blackened-bronze field with subtle brushed vertical sheen
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#141c21');
+  bg.addColorStop(0.5, '#0c1216');
+  bg.addColorStop(1, '#090e12');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 256, 112);
+  ctx.fillRect(0, 0, w, h);
 
-  // Engraved brass double hairline frame
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(7, 7, 242, 98);
-  ctx.strokeStyle = 'rgba(243, 216, 156, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(15, 15, 226, 82);
+  // Subtle horizontal metallic micro-hairline top & bottom
+  ctx.fillStyle = 'rgba(222, 186, 118, 0.58)';
+  ctx.fillRect(10, 8, w - 20, 2);
+  ctx.fillStyle = 'rgba(222, 186, 118, 0.25)';
+  ctx.fillRect(10, h - 10, w - 20, 1.5);
 
-  // Corner rivets
-  ctx.fillStyle = border;
-  for (const x of [24, 232]) {
-    for (const y of [24, 88]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.fillStyle = accent;
-  ctx.font = '600 54px "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillStyle = '#ecd093';
+  ctx.font = compact
+    ? '600 40px "IBM Plex Mono", ui-monospace, monospace'
+    : '600 46px "IBM Plex Mono", ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 59);
+  ctx.fillText(text, w / 2, h / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -235,8 +283,8 @@ export function makeEdgeStripTexture(labels, anisotropy = 4) {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 512, 64);
-  ctx.fillStyle = '#e7cf98';
-  ctx.font = '600 30px "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillStyle = 'rgba(232, 204, 146, 0.85)';
+  ctx.font = '500 28px "IBM Plex Mono", ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let i = 0; i < 4; i++) {
@@ -249,6 +297,219 @@ export function makeEdgeStripTexture(labels, anisotropy = 4) {
   return tex;
 }
 
+/**
+ * Custom GLSL Optical Crystal & Honed Marble Deck Shader!
+ * Renders an entire 4x4 beveled chess deck in ONE draw call (replaces 16+ transparent MeshPhysicalMaterials).
+ * Supports smooth morph between Optical Edge-Lit Crystal (Towers) and Honed Carrara/Verde Marble (Tabletop),
+ * crisp fwidth()-antialiased micro-beveled tile grid, inlaid brass hairlines, Fresnel edge-lit glass rims,
+ * interactive square hover glow, and active magnetic drop ripple!
+ */
+export function createDeckShaderMaterial(parityOffset = 0) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    uniforms: {
+      uParity: { value: parityOffset },
+      uMarbleMode: { value: 0.0 }, // 0 = smoked optical crystal, 1 = honed Carrara & verde marble
+      uHighlight: { value: 1.0 },  // dims non-participating decks gently during piece selection
+      uHoverCell: { value: new THREE.Vector2(-10, -10) },
+      uRipplePos: { value: new THREE.Vector2(-10, -10) },
+      uRippleStrength: { value: 0.0 },
+      uTime: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vLocalPos;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      void main() {
+        vLocalPos = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uParity;
+      uniform float uMarbleMode;
+      uniform float uHighlight;
+      uniform vec2 uHoverCell;
+      uniform vec2 uRipplePos;
+      uniform float uRippleStrength;
+      uniform float uTime;
+
+      varying vec3 vLocalPos;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      void main() {
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float ndv = max(dot(N, V), 0.0);
+        float fresnel = pow(1.0 - ndv, 2.8);
+
+        // Slab spans [-2.12, 2.12] in X and Z; active 4x4 grid spans [-2.0, 2.0]
+        vec2 p = vLocalPos.xz;
+        float absMax = max(abs(p.x), abs(p.y));
+        bool isSideOrBevel = abs(N.y) < 0.72 || absMax > 2.0;
+
+        // Key + Rim directional highlights
+        vec3 Lkey = normalize(vec3(-0.45, 0.82, 0.36));
+        vec3 Lrim = normalize(vec3(0.55, 0.48, -0.68));
+        vec3 Hkey = normalize(Lkey + V);
+        vec3 Hrim = normalize(Lrim + V);
+        float diff = max(dot(N, Lkey), 0.0);
+        float specKey = pow(max(dot(N, Hkey), 0.0), 42.0);
+        float specRim = pow(max(dot(N, Hrim), 0.0), 28.0);
+
+        if (isSideOrBevel) {
+          // Edge-lit cut optical crystal rim (Towers) vs brushed satin bronze & honed stone edge (Tabletop)
+          vec3 crystalEdge = mix(vec3(0.24, 0.44, 0.48), vec3(0.88, 0.75, 0.50), 0.38 + fresnel * 0.52);
+          crystalEdge += vec3(0.95, 0.85, 0.62) * specKey * 0.65 + vec3(0.52, 0.88, 0.90) * specRim * 0.45;
+          vec3 marbleEdge = vec3(0.54, 0.44, 0.27) * (0.45 + diff * 0.55) + vec3(1.0, 0.9, 0.68) * specKey * 0.55;
+          vec3 edgeCol = mix(crystalEdge, marbleEdge, uMarbleMode);
+          // Outer chamfer highlight
+          float outerLine = smoothstep(2.05, 2.12, absMax);
+          edgeCol += vec3(0.96, 0.84, 0.58) * outerLine * (0.32 + 0.22 * uHighlight);
+          float alpha = mix(0.86, 1.0, uMarbleMode);
+          gl_FragColor = vec4(edgeCol * mix(0.68, 1.0, uHighlight), alpha);
+          return;
+        }
+
+        // Inside the 4x4 grid: map [-2, 2] -> [0, 4]
+        vec2 grid = p + 2.0;
+        vec2 cellIdx = floor(clamp(grid, 0.0, 3.999));
+        vec2 cellUv = fract(grid);
+
+        float parity = mod(cellIdx.x + (3.0 - cellIdx.y) + uParity, 2.0);
+        float isLight = 1.0 - parity;
+
+        // Crisp anti-aliased micro-beveled tile seam + brass hairline grid groove
+        vec2 distEdge = min(cellUv, 1.0 - cellUv);
+        float minEdge = min(distEdge.x, distEdge.y);
+        float aa = max(fwidth(minEdge), 0.008);
+        float groove = 1.0 - smoothstep(0.016, 0.016 + aa * 1.4, minEdge);
+        float innerBevel = smoothstep(0.016, 0.048, minEdge) * (1.0 - smoothstep(0.048, 0.095, minEdge));
+
+        // Subtle stone / frosted quartz micro-veining
+        float n = noise2(p * 2.4 + cellIdx * 1.7);
+        float vein = smoothstep(0.52, 0.78, sin(p.x * 2.1 + p.y * 1.5 + n * 4.2) * 0.5 + 0.5);
+
+        // --- CRYSTAL MODE (Towers): Frosted champagne quartz vs deep smoked obsidian glass ---
+        vec3 crystalLight = mix(vec3(0.46, 0.54, 0.52), vec3(0.60, 0.65, 0.60), n * 0.55 + vein * 0.25);
+        vec3 crystalDark = mix(vec3(0.09, 0.16, 0.19), vec3(0.14, 0.23, 0.27), n * 0.65);
+        vec3 colCrystal = mix(crystalDark, crystalLight, isLight);
+        colCrystal *= (0.68 + diff * 0.34);
+        colCrystal += vec3(0.84, 0.90, 0.88) * fresnel * mix(0.16, 0.26, isLight);
+        colCrystal += vec3(1.0, 0.94, 0.82) * specKey * 0.22 + vec3(0.55, 0.88, 0.92) * specRim * 0.14;
+        colCrystal += vec3(0.86, 0.74, 0.50) * innerBevel * 0.10;
+        float alphaCrystal = mix(0.38, 0.58, isLight);
+
+        // --- MARBLE MODE (Grand Tabletop): Honed Carrara pearl vs deep verde-basalt marble ---
+        vec3 marbleLight = mix(vec3(0.62, 0.68, 0.64), vec3(0.76, 0.78, 0.72), n * 0.5 + vein * 0.35);
+        vec3 marbleDark = mix(vec3(0.13, 0.24, 0.26), vec3(0.20, 0.33, 0.35), n * 0.5 + vein * 0.3);
+        vec3 colMarble = mix(marbleDark, marbleLight, isLight);
+        colMarble *= (0.64 + diff * 0.42);
+        colMarble += vec3(1.0, 0.95, 0.84) * specKey * 0.28 + vec3(0.60, 0.85, 0.88) * specRim * 0.12;
+
+        vec3 baseCol = mix(colCrystal, colMarble, uMarbleMode);
+        float alpha = mix(alphaCrystal, 1.0, uMarbleMode);
+
+        // Recessed brushed-brass hairline grid between every square
+        vec3 brassGroove = vec3(0.72, 0.58, 0.34) * (0.55 + diff * 0.45);
+        baseCol = mix(baseCol, brassGroove, groove * mix(0.62, 0.82, uMarbleMode));
+        alpha = max(alpha, groove * mix(0.82, 1.0, uMarbleMode));
+
+        // Interactive hovered square luminous inlay
+        float isHover = step(length(cellIdx - uHoverCell), 0.25);
+        if (isHover > 0.5) {
+          float rimGlow = 1.0 - smoothstep(0.03, 0.16, minEdge);
+          baseCol += vec3(0.95, 0.80, 0.45) * (0.14 + rimGlow * 0.35);
+          alpha = max(alpha, 0.72);
+        }
+
+        // Tactile magnetic ripple ring directly beneath a dragged piece
+        if (uRippleStrength > 0.01) {
+          float d = length(p - uRipplePos);
+          float ring = exp(-pow((d - 0.34 - sin(uTime * 5.0) * 0.04) * 14.0, 2.0));
+          float core = exp(-d * d * 18.0) * 0.35;
+          baseCol += vec3(1.0, 0.86, 0.52) * (ring * 0.85 + core) * uRippleStrength;
+          alpha = max(alpha, (ring * 0.8 + core * 0.5) * uRippleStrength);
+        }
+
+        // Subtle dimming of inactive decks when inspecting a selected piece
+        float dim = mix(0.66, 1.0, uHighlight);
+        baseCol *= dim;
+        alpha *= mix(0.76, 1.0, uHighlight);
+
+        gl_FragColor = vec4(baseCol, clamp(alpha, 0.0, 1.0));
+      }
+    `,
+  });
+}
+
+/**
+ * Animated GLSL 4D Energy-Filament Shader for sightlines & check beams.
+ * Creates luminous tapered light threads with directional pulses traveling outward across 4D space.
+ */
+export function createSightlineShaderMaterial(colorHex, { opacity = 0.68, speed = 2.4, pulseBoost = 0.55 } = {}) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+      uTime: { value: 0.0 },
+      uSpeed: { value: speed },
+      uPulseBoost: { value: pulseBoost },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      uniform float uSpeed;
+      uniform float uPulseBoost;
+      varying vec2 vUv;
+
+      void main() {
+        // Directional energy pulse flowing along the 4D trajectory from origin (u=0) -> target (u=1)
+        float wave = pow(0.5 + 0.5 * sin((vUv.x * 10.0 - uTime * uSpeed) * 3.14159), 4.0);
+        float endFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        float core = 0.58 + wave * uPulseBoost;
+        vec3 col = uColor * (1.0 + wave * 0.55);
+        gl_FragColor = vec4(col, uOpacity * core * (0.45 + 0.55 * endFade));
+      }
+    `,
+  });
+}
+
 export function createMaterialLibrary(renderer, isSoftwareGl) {
   const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const textures = [];
@@ -256,179 +517,120 @@ export function createMaterialLibrary(renderer, isSoftwareGl) {
   const trackTex = t => { textures.push(t); return t; };
   const trackMat = m => { materials.push(m); return m; };
 
+  // Warm honed Carrara alabaster (calibrated so it NEVER blows out to flat white)
   const ivoryMaps = makeMarbleMaps(maxAniso, {
-    baseA: [236, 225, 198],
-    baseB: [252, 245, 224],
-    veinColor: [186, 168, 134],
+    baseA: [212, 198, 170],
+    baseB: [236, 224, 198],
+    veinColor: [164, 144, 114],
+    veinStrength: 0.34,
     seed: 11,
   });
   trackTex(ivoryMaps.albedo);
   trackTex(ivoryMaps.bump);
 
+  // Deep honed gunmetal-obsidian with crisp slate-silver mineral veining (reads clearly on dark crystal)
   const obsidianMaps = makeMarbleMaps(maxAniso, {
-    baseA: [24, 34, 44],
-    baseB: [56, 72, 86],
-    veinColor: [115, 136, 152],
+    baseA: [42, 54, 65],
+    baseB: [76, 93, 108],
+    veinColor: [148, 174, 192],
+    veinStrength: 0.30,
     seed: 27,
   });
   trackTex(obsidianMaps.albedo);
   trackTex(obsidianMaps.bump);
 
-  const walnutMaps = makeWalnutMaps(maxAniso);
+  const walnutMaps = makeEbonizedWalnutMaps(maxAniso);
   trackTex(walnutMaps.albedo);
   trackTex(walnutMaps.bump);
-
-  const slateLightMaps = makeMarbleMaps(maxAniso, {
-    baseA: [122, 147, 136],
-    baseB: [152, 174, 158],
-    veinColor: [192, 206, 186],
-    seed: 43,
-  });
-  trackTex(slateLightMaps.albedo);
-  trackTex(slateLightMaps.bump);
-
-  const slateDarkMaps = makeMarbleMaps(maxAniso, {
-    baseA: [36, 63, 68],
-    baseB: [54, 86, 89],
-    veinColor: [88, 122, 120],
-    seed: 61,
-  });
-  trackTex(slateDarkMaps.albedo);
-  trackTex(slateDarkMaps.bump);
 
   const brushedBump = trackTex(makeBrushedMetalBump(maxAniso));
   const contactShadowTex = trackTex(makeContactShadowTexture());
 
-  const ivoryBody = trackMat(new THREE.MeshPhysicalMaterial({
+  // Lean MeshStandardMaterial (5x faster fragment shader than MeshPhysicalMaterial + clearcoat, looks richer with dark-gallery PMREM!)
+  const ivoryBody = trackMat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: ivoryMaps.albedo,
     bumpMap: ivoryMaps.bump,
-    bumpScale: 0.008,
-    roughness: 0.25,
-    metalness: 0.03,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.22,
+    bumpScale: 0.007,
+    roughness: 0.30,
+    metalness: 0.05,
+    envMapIntensity: 0.92,
   }));
 
-  const obsidianBody = trackMat(new THREE.MeshPhysicalMaterial({
+  const obsidianBody = trackMat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: obsidianMaps.albedo,
     bumpMap: obsidianMaps.bump,
-    bumpScale: 0.009,
-    roughness: 0.22,
-    metalness: 0.14,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.18,
-  }));
-
-  const brassTrim = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xdfb972,
-    bumpMap: brushedBump,
-    bumpScale: 0.006,
-    metalness: 0.88,
+    bumpScale: 0.008,
     roughness: 0.24,
-    clearcoat: 0.2,
+    metalness: 0.34,
+    envMapIntensity: 1.55,
   }));
 
-  const darkBrassTrim = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xc29754,
+  const brassTrim = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xe0b972,
     bumpMap: brushedBump,
-    bumpScale: 0.006,
-    metalness: 0.86,
-    roughness: 0.28,
+    bumpScale: 0.005,
+    metalness: 0.90,
+    roughness: 0.23,
+    envMapIntensity: 1.35,
   }));
 
-  const feltPad = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x162f2a,
-    roughness: 0.92,
-    metalness: 0.0,
+  const darkBrassTrim = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xd0a35c,
+    bumpMap: brushedBump,
+    bumpScale: 0.005,
+    metalness: 0.88,
+    roughness: 0.25,
+    envMapIntensity: 1.35,
   }));
 
-  const darkAccent = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x20272d,
-    roughness: 0.55,
-    metalness: 0.1,
+  const blackenedBronze = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x1c2429,
+    bumpMap: brushedBump,
+    bumpScale: 0.004,
+    metalness: 0.72,
+    roughness: 0.36,
+    envMapIntensity: 1.15,
   }));
 
   const walnut = trackMat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: walnutMaps.albedo,
     bumpMap: walnutMaps.bump,
-    bumpScale: 0.018,
-    roughness: 0.52,
+    bumpScale: 0.016,
+    roughness: 0.66,
     metalness: 0.04,
+    envMapIntensity: 0.52,
   }));
 
-  const lacquerFrame = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x183034,
-    roughness: 0.32,
+  const basaltStone = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x121c21,
+    bumpMap: obsidianMaps.bump,
+    bumpScale: 0.008,
+    roughness: 0.62,
     metalness: 0.12,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.25,
-  }));
-
-  const towerGlassFrame = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x274c52,
-    roughness: 0.14,
-    metalness: 0.15,
-    transparent: true,
-    opacity: 0.78,
-    clearcoat: 0.8,
-  }));
-
-  // Tile materials for Grand Tabletop (opaque honed stone)
-  const tileLightOpaque = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: slateLightMaps.albedo,
-    bumpMap: slateLightMaps.bump,
-    bumpScale: 0.006,
-    roughness: 0.36,
-    metalness: 0.05,
-  }));
-
-  const tileDarkOpaque = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: slateDarkMaps.albedo,
-    bumpMap: slateDarkMaps.bump,
-    bumpScale: 0.006,
-    roughness: 0.38,
-    metalness: 0.07,
-  }));
-
-  // Tile materials for Crystal Towers (luminous translucent smoked crystal + frosted celadon)
-  const tileLightGlass = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xc2d8cc,
-    map: slateLightMaps.albedo,
-    roughness: 0.22,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 0.72,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.16,
-  }));
-
-  const tileDarkGlass = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x3b656b,
-    map: slateDarkMaps.albedo,
-    roughness: 0.24,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.62,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.85,
   }));
 
   const captureVelvet = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x112726,
+    color: 0x0d2624,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  }));
+
+  const feltPad = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x102824,
     roughness: 0.94,
-    metalness: 0.02,
+    metalness: 0.0,
   }));
 
   const contactShadowMat = trackMat(new THREE.MeshBasicMaterial({
     map: contactShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.56,
+    opacity: 0.64,
   }));
 
   return {
@@ -437,16 +639,11 @@ export function createMaterialLibrary(renderer, isSoftwareGl) {
     obsidianBody,
     brassTrim,
     darkBrassTrim,
-    feltPad,
-    darkAccent,
+    blackenedBronze,
     walnut,
-    lacquerFrame,
-    towerGlassFrame,
-    tileLightOpaque,
-    tileDarkOpaque,
-    tileLightGlass,
-    tileDarkGlass,
+    basaltStone,
     captureVelvet,
+    feltPad,
     contactShadowMat,
     dispose() {
       materials.forEach(m => m.dispose());

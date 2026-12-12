@@ -1,9 +1,34 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const SEGMENTS = 24;
+const SEGMENTS = 36;
+
+function normalizeForMerge(rawGeo) {
+  const geo = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  if (!geo.attributes.uv) {
+    const count = geo.attributes.position.count;
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  }
+  for (const key of Object.keys(geo.attributes)) {
+    if (key !== 'position' && key !== 'normal' && key !== 'uv') {
+      geo.deleteAttribute(key);
+    }
+  }
+  rawGeo.dispose();
+  return geo;
+}
+
+function mergeParts(list) {
+  const normalized = list.map(normalizeForMerge);
+  const merged = mergeGeometries(normalized, false);
+  normalized.forEach(g => g.dispose());
+  merged.computeBoundingSphere();
+  return merged;
+}
 
 function latheGeo(profile, segments = SEGMENTS) {
-  const pts = profile.map(([r, y]) => new THREE.Vector2(Math.max(0.0001, r), y));
+  const pts = profile.map(([r, y]) => new THREE.Vector2(Math.max(0.0005, r), y));
   const geo = new THREE.LatheGeometry(pts, segments);
   geo.computeVertexNormals();
   return geo;
@@ -11,326 +36,382 @@ function latheGeo(profile, segments = SEGMENTS) {
 
 function createFootProfile(r) {
   return [
-    [0.001, 0.012],
-    [r * 0.96, 0.012],
-    [r * 1.0, 0.036],
-    [r * 1.0, 0.072],
-    [r * 0.92, 0.095],
-    [r * 0.80, 0.132],
-    [r * 0.86, 0.155],
-    [r * 0.78, 0.182],
+    [0.0005, 0.008],
+    [r * 0.96, 0.008],
+    [r * 1.0, 0.028],
+    [r * 1.0, 0.068],
+    [r * 0.93, 0.088],
+    [r * 0.82, 0.122],
+    [r * 0.88, 0.148],
+    [r * 0.84, 0.168],
+    [r * 0.72, 0.194],
   ];
 }
 
-function createPieceGeometries() {
-  const geos = {};
+function ringTorus(radius, tube, y, radialSegs = 10, tubularSegs = 32) {
+  const g = new THREE.TorusGeometry(radius, tube, radialSegs, tubularSegs);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, y, 0);
+  return g;
+}
 
-  // Shared felt base pads (radius tuned per piece)
-  geos.padSmall = new THREE.CylinderGeometry(0.245, 0.25, 0.014, 20);
-  geos.padSmall.translate(0, 0.007, 0);
-  geos.padMed = new THREE.CylinderGeometry(0.285, 0.29, 0.014, 20);
-  geos.padMed.translate(0, 0.007, 0);
-  geos.padLarge = new THREE.CylinderGeometry(0.31, 0.316, 0.014, 22);
-  geos.padLarge.translate(0, 0.007, 0);
-
-  // --- PAWN (1) ---
-  geos.pawnBody = latheGeo([
-    ...createFootProfile(0.252),
-    [0.145, 0.235],
-    [0.096, 0.375],
-    [0.092, 0.435],
-    [0.148, 0.458],
-    [0.148, 0.482],
-    [0.095, 0.502],
-    [0.088, 0.528],
-    [0.145, 0.562],
-    [0.168, 0.625],
-    [0.158, 0.688],
-    [0.115, 0.738],
-    [0.052, 0.768],
-    [0.001, 0.778],
-  ]);
-  geos.pawnCollar = new THREE.TorusGeometry(0.142, 0.017, 10, 24);
-  geos.pawnCollar.rotateX(Math.PI / 2);
-  geos.pawnCollar.translate(0, 0.468, 0);
-  geos.pawnBaseRing = new THREE.TorusGeometry(0.246, 0.014, 10, 24);
-  geos.pawnBaseRing.rotateX(Math.PI / 2);
-  geos.pawnBaseRing.translate(0, 0.084, 0);
-
-  // --- ROOK (4) ---
-  geos.rookBody = latheGeo([
-    ...createFootProfile(0.292),
-    [0.195, 0.228],
-    [0.168, 0.275],
-    [0.156, 0.555],
-    [0.182, 0.592],
-    [0.225, 0.622],
-    [0.242, 0.652],
-    [0.248, 0.722],
-    [0.165, 0.722],
-    [0.165, 0.665],
-    [0.001, 0.665],
-  ]);
-  geos.rookCollar = new THREE.TorusGeometry(0.224, 0.018, 10, 24);
-  geos.rookCollar.rotateX(Math.PI / 2);
-  geos.rookCollar.translate(0, 0.626, 0);
-  geos.rookBaseRing = new THREE.TorusGeometry(0.282, 0.015, 10, 24);
-  geos.rookBaseRing.rotateX(Math.PI / 2);
-  geos.rookBaseRing.translate(0, 0.086, 0);
-  geos.rookMerlon = new THREE.BoxGeometry(0.105, 0.145, 0.075);
-
-  // --- KNIGHT (2) ---
-  geos.knightBase = latheGeo([
-    ...createFootProfile(0.292),
-    [0.198, 0.228],
-    [0.188, 0.258],
-    [0.222, 0.285],
-    [0.214, 0.312],
-    [0.182, 0.325],
-    [0.001, 0.325],
-  ]);
-  geos.knightCollar = new THREE.TorusGeometry(0.218, 0.018, 10, 24);
-  geos.knightCollar.rotateX(Math.PI / 2);
-  geos.knightCollar.translate(0, 0.292, 0);
-  geos.knightBaseRing = new THREE.TorusGeometry(0.282, 0.015, 10, 24);
-  geos.knightBaseRing.rotateX(Math.PI / 2);
-  geos.knightBaseRing.translate(0, 0.086, 0);
-
-  // Sculpted beveled Staunton horse crest
-  const horseShape = new THREE.Shape();
-  horseShape.moveTo(-0.15, 0.30);
-  horseShape.lineTo(0.155, 0.30);
-  horseShape.quadraticCurveTo(0.205, 0.46, 0.185, 0.65);
-  horseShape.quadraticCurveTo(0.155, 0.81, 0.055, 0.90);
-  horseShape.lineTo(0.025, 0.985); // sculpted ear peak
-  horseShape.lineTo(-0.042, 0.90);
-  horseShape.quadraticCurveTo(-0.10, 0.87, -0.175, 0.815);
-  horseShape.lineTo(-0.268, 0.745); // muzzle bridge
-  horseShape.quadraticCurveTo(-0.295, 0.70, -0.255, 0.66); // nose & nostril
-  horseShape.lineTo(-0.175, 0.665); // jaw underside
-  horseShape.lineTo(-0.085, 0.715); // throat notch
-  horseShape.quadraticCurveTo(-0.035, 0.63, -0.095, 0.52); // arched chest
-  horseShape.quadraticCurveTo(-0.155, 0.42, -0.15, 0.30);
-
-  geos.knightHead = new THREE.ExtrudeGeometry(horseShape, {
-    depth: 0.13,
-    bevelEnabled: true,
-    bevelThickness: 0.048,
-    bevelSize: 0.038,
-    bevelSegments: 4,
-    curveSegments: 14,
-  });
-  geos.knightHead.translate(0, 0, -0.065);
-  geos.knightHead.computeVertexNormals();
-
-  // Secondary sculpted cheek relief & brass bridle crest
-  geos.knightManeCrest = new THREE.TorusGeometry(0.22, 0.024, 8, 16, Math.PI * 0.68);
-  geos.knightManeCrest.rotateZ(-0.55);
-  geos.knightManeCrest.translate(-0.005, 0.62, 0);
-
-  // --- BISHOP (3) ---
-  geos.bishopBody = latheGeo([
-    ...createFootProfile(0.275),
-    [0.168, 0.236],
-    [0.112, 0.38],
-    [0.098, 0.515],
-    [0.168, 0.562],
-    [0.168, 0.588],
-    [0.114, 0.618],
-    [0.158, 0.665],
-    [0.184, 0.735],
-    [0.172, 0.805],
-    [0.132, 0.868],
-    [0.072, 0.922],
-    [0.028, 0.955],
-    [0.001, 0.962],
-  ]);
-  geos.bishopCollar = new THREE.TorusGeometry(0.164, 0.017, 10, 24);
-  geos.bishopCollar.rotateX(Math.PI / 2);
-  geos.bishopCollar.translate(0, 0.575, 0);
-  geos.bishopBaseRing = new THREE.TorusGeometry(0.266, 0.014, 10, 24);
-  geos.bishopBaseRing.rotateX(Math.PI / 2);
-  geos.bishopBaseRing.translate(0, 0.084, 0);
-  geos.bishopFinial = new THREE.SphereGeometry(0.048, 16, 12);
-  geos.bishopFinial.translate(0, 0.998, 0);
-  // Diagonal dark cleft sash across the mitre
-  geos.bishopCleft = new THREE.BoxGeometry(0.37, 0.036, 0.14);
-  geos.bishopCleft.rotateZ(0.68);
-  geos.bishopCleft.translate(0.025, 0.81, 0);
-
-  // --- QUEEN (5) ---
-  geos.queenBody = latheGeo([
-    ...createFootProfile(0.296),
-    [0.182, 0.236],
-    [0.125, 0.378],
-    [0.106, 0.555],
-    [0.176, 0.612],
-    [0.176, 0.638],
-    [0.122, 0.672],
-    [0.186, 0.738],
-    [0.194, 0.772],
-    [0.178, 0.808],
-    [0.218, 0.892],
-    [0.165, 0.868],
-    [0.125, 0.835],
-    [0.088, 0.895],
-    [0.042, 0.945],
-    [0.001, 0.965],
-  ]);
-  geos.queenCollarLow = new THREE.TorusGeometry(0.174, 0.018, 10, 24);
-  geos.queenCollarLow.rotateX(Math.PI / 2);
-  geos.queenCollarLow.translate(0, 0.625, 0);
-  geos.queenCollarHigh = new THREE.TorusGeometry(0.192, 0.017, 10, 24);
-  geos.queenCollarHigh.rotateX(Math.PI / 2);
-  geos.queenCollarHigh.translate(0, 0.768, 0);
-  geos.queenBaseRing = new THREE.TorusGeometry(0.286, 0.015, 10, 24);
-  geos.queenBaseRing.rotateX(Math.PI / 2);
-  geos.queenBaseRing.translate(0, 0.086, 0);
-  geos.queenPeak = new THREE.ConeGeometry(0.034, 0.12, 8);
-  geos.queenOrb = new THREE.SphereGeometry(0.056, 16, 12);
-  geos.queenOrb.translate(0, 1.015, 0);
-
-  // --- KING (6) ---
-  geos.kingBody = latheGeo([
-    ...createFootProfile(0.312),
-    [0.192, 0.242],
-    [0.132, 0.392],
-    [0.116, 0.578],
-    [0.192, 0.638],
-    [0.192, 0.666],
-    [0.132, 0.698],
-    [0.195, 0.765],
-    [0.205, 0.832],
-    [0.168, 0.895],
-    [0.105, 0.928],
-    [0.082, 0.955],
-    [0.001, 0.962],
-  ]);
-  geos.kingCollarLow = new THREE.TorusGeometry(0.188, 0.019, 10, 24);
-  geos.kingCollarLow.rotateX(Math.PI / 2);
-  geos.kingCollarLow.translate(0, 0.652, 0);
-  geos.kingCollarHigh = new THREE.TorusGeometry(0.198, 0.017, 10, 24);
-  geos.kingCollarHigh.rotateX(Math.PI / 2);
-  geos.kingCollarHigh.translate(0, 0.785, 0);
-  geos.kingBaseRing = new THREE.TorusGeometry(0.302, 0.016, 10, 24);
-  geos.kingBaseRing.rotateX(Math.PI / 2);
-  geos.kingBaseRing.translate(0, 0.088, 0);
-
-  // Sculpted beveled royal cross finial
-  const crossShape = new THREE.Shape();
-  const w = 0.036, arm = 0.125, y0 = 0.955, yMid = 1.08, yTop = 1.205;
-  crossShape.moveTo(-w, y0);
-  crossShape.lineTo(w, y0);
-  crossShape.lineTo(w, yMid - w);
-  crossShape.lineTo(arm, yMid - w);
-  crossShape.lineTo(arm, yMid + w);
-  crossShape.lineTo(w, yMid + w);
-  crossShape.lineTo(w, yTop);
-  crossShape.lineTo(-w, yTop);
-  crossShape.lineTo(-w, yMid + w);
-  crossShape.lineTo(-arm, yMid + w);
-  crossShape.lineTo(-arm, yMid - w);
-  crossShape.lineTo(-w, yMid - w);
-  crossShape.closePath();
-
-  geos.kingCross = new THREE.ExtrudeGeometry(crossShape, {
-    depth: 0.052,
+/**
+ * Creates a single curved annular arc battlement merlon for the Rook (zero boxy cubes).
+ */
+function createCurvedMerlon(rInner, rOuter, arcSpan, height) {
+  const shape = new THREE.Shape();
+  const half = arcSpan * 0.5;
+  shape.absarc(0, 0, rOuter, -half, half, false);
+  shape.absarc(0, 0, rInner, half, -half, true);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
     bevelEnabled: true,
     bevelThickness: 0.012,
-    bevelSize: 0.01,
+    bevelSize: 0.009,
     bevelSegments: 2,
+    curveSegments: 6,
   });
-  geos.kingCross.translate(0, 0, -0.026);
-  geos.kingCross.computeVertexNormals();
+  g.rotateX(-Math.PI / 2);
+  g.computeVertexNormals();
+  return g;
+}
 
-  // Contact shadow disc
-  geos.shadowDisc = new THREE.CircleGeometry(0.41, 20);
-  geos.shadowDisc.rotateX(-Math.PI / 2);
+/**
+ * Builds merged static BufferGeometries (1 body + 1 metallic trim per piece type)
+ * for master-sculptor silhouettes at ~5x fewer WebGL draw calls.
+ */
+function createMergedPieceGeometries() {
+  const specs = {};
 
-  return geos;
+  // --- 1. PAWN ---
+  {
+    const body = latheGeo([
+      ...createFootProfile(0.246),
+      [0.146, 0.245],
+      [0.104, 0.345],
+      [0.090, 0.435],
+      [0.148, 0.462],
+      [0.146, 0.484],
+      [0.092, 0.506],
+      [0.088, 0.534],
+      [0.142, 0.570],
+      [0.168, 0.632],
+      [0.158, 0.696],
+      [0.118, 0.748],
+      [0.056, 0.780],
+      [0.0005, 0.790],
+    ]);
+    const trim = mergeParts([
+      ringTorus(0.242, 0.014, 0.080),
+      ringTorus(0.144, 0.016, 0.472),
+    ]);
+    specs[1] = { body: normalizeForMerge(body), trim, shadowRadius: 0.36 };
+  }
+
+  // --- 2. KNIGHT (Volumetric 3D Sculpted Stallion) ---
+  {
+    const base = latheGeo([
+      ...createFootProfile(0.288),
+      [0.194, 0.240],
+      [0.184, 0.272],
+      [0.218, 0.298],
+      [0.210, 0.324],
+      [0.178, 0.336],
+      [0.0005, 0.336],
+    ]);
+
+    // Primary arched neck & stallion silhouette
+    const headShape = new THREE.Shape();
+    headShape.moveTo(-0.145, 0.31);
+    headShape.lineTo(0.155, 0.31);
+    headShape.quadraticCurveTo(0.215, 0.48, 0.195, 0.67);
+    headShape.quadraticCurveTo(0.162, 0.84, 0.068, 0.925);
+    headShape.lineTo(0.015, 0.935);
+    headShape.quadraticCurveTo(-0.075, 0.905, -0.158, 0.84);
+    headShape.lineTo(-0.272, 0.748); // sculpted nasal bridge
+    headShape.quadraticCurveTo(-0.308, 0.698, -0.262, 0.648); // tapered muzzle
+    headShape.lineTo(-0.172, 0.646); // underside jaw
+    headShape.quadraticCurveTo(-0.115, 0.678, -0.072, 0.718); // throat latch
+    headShape.quadraticCurveTo(-0.025, 0.625, -0.088, 0.515); // proud curved chest
+    headShape.quadraticCurveTo(-0.152, 0.415, -0.145, 0.31);
+
+    const headMain = new THREE.ExtrudeGeometry(headShape, {
+      depth: 0.116,
+      bevelEnabled: true,
+      bevelThickness: 0.056,
+      bevelSize: 0.044,
+      bevelSegments: 5,
+      curveSegments: 16,
+    });
+    headMain.translate(0, 0, -0.058);
+
+    // Sculpted cheek & jowl volume relief on both sides (gives real 3D fullness instead of flat cutout)
+    const cheekGeoL = new THREE.SphereGeometry(0.105, 16, 12);
+    cheekGeoL.scale(1.18, 0.88, 0.52);
+    cheekGeoL.translate(-0.045, 0.785, 0.064);
+
+    const cheekGeoR = new THREE.SphereGeometry(0.105, 16, 12);
+    cheekGeoR.scale(1.18, 0.88, 0.52);
+    cheekGeoR.translate(-0.045, 0.785, -0.064);
+
+    // Sculpted chest musculature swell
+    const chest = new THREE.SphereGeometry(0.135, 16, 12);
+    chest.scale(1.05, 1.32, 0.88);
+    chest.translate(0.02, 0.49, 0);
+
+    // Twin sculpted angled pointed stallion ears
+    const earL = new THREE.ConeGeometry(0.036, 0.135, 10);
+    earL.rotateZ(-0.24);
+    earL.rotateX(0.22);
+    earL.translate(0.038, 0.965, 0.042);
+
+    const earR = new THREE.ConeGeometry(0.036, 0.135, 10);
+    earR.rotateZ(-0.24);
+    earR.rotateX(-0.22);
+    earR.translate(0.038, 0.965, -0.042);
+
+    // Tapered muzzle tip
+    const snout = new THREE.SphereGeometry(0.064, 14, 10);
+    snout.scale(1.18, 0.84, 0.78);
+    snout.translate(-0.242, 0.692, 0);
+
+    const body = mergeParts([base, headMain, cheekGeoL, cheekGeoR, chest, earL, earR, snout]);
+
+    // Ribbed metallic bronze mane crest + collar + weighted base ferrule
+    const trimParts = [
+      ringTorus(0.280, 0.015, 0.082),
+      ringTorus(0.214, 0.018, 0.305),
+    ];
+    const maneSpine = new THREE.TorusGeometry(0.225, 0.022, 10, 20, Math.PI * 0.66);
+    maneSpine.rotateZ(-0.56);
+    maneSpine.translate(0.008, 0.618, 0);
+    trimParts.push(maneSpine);
+
+    // Subtle bridle brow-band accent
+    const bridle = new THREE.TorusGeometry(0.072, 0.010, 8, 18);
+    bridle.rotateY(Math.PI / 2);
+    bridle.rotateZ(0.45);
+    bridle.translate(-0.185, 0.735, 0);
+    trimParts.push(bridle);
+
+    const trim = mergeParts(trimParts);
+    specs[2] = { body, trim, shadowRadius: 0.40 };
+  }
+
+  // --- 3. BISHOP (Carved Mitre with Contoured Bronze Cleft) ---
+  {
+    const body = latheGeo([
+      ...createFootProfile(0.272),
+      [0.166, 0.248],
+      [0.114, 0.388],
+      [0.098, 0.525],
+      [0.168, 0.568],
+      [0.166, 0.594],
+      [0.112, 0.626],
+      [0.158, 0.678],
+      [0.182, 0.748],
+      [0.168, 0.822],
+      [0.126, 0.888],
+      [0.068, 0.942],
+      [0.026, 0.976],
+      [0.0005, 0.985],
+    ]);
+
+    // Contoured diagonal bronze inlay ring hugging the ovoid mitre (zero sticking-out box!)
+    const cleftArc = new THREE.TorusGeometry(0.156, 0.014, 10, 24, Math.PI * 0.92);
+    cleftArc.rotateX(Math.PI * 0.5);
+    cleftArc.rotateZ(0.56);
+    cleftArc.translate(0.022, 0.805, 0);
+
+    const finial = new THREE.SphereGeometry(0.048, 18, 14);
+    finial.scale(0.95, 1.12, 0.95);
+    finial.translate(0, 1.022, 0);
+
+    const trim = mergeParts([
+      ringTorus(0.264, 0.014, 0.082),
+      ringTorus(0.165, 0.017, 0.580),
+      cleftArc,
+      finial,
+    ]);
+    specs[3] = { body: normalizeForMerge(body), trim, shadowRadius: 0.38 };
+  }
+
+  // --- 4. ROOK (Fluted Turret + Curved Architectural Battlements) ---
+  {
+    const turret = latheGeo([
+      ...createFootProfile(0.288),
+      [0.194, 0.240],
+      [0.168, 0.288],
+      [0.154, 0.565],
+      [0.180, 0.602],
+      [0.228, 0.635],
+      [0.244, 0.668],
+      [0.248, 0.735],
+      [0.168, 0.735],
+      [0.158, 0.665],
+      [0.0005, 0.665],
+    ]);
+
+    const bodyParts = [turret];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i * Math.PI * 2) / 6;
+      const merlon = createCurvedMerlon(0.172, 0.246, 0.58, 0.135);
+      merlon.rotateY(ang);
+      merlon.translate(0, 0.728, 0);
+      bodyParts.push(merlon);
+    }
+
+    const trim = mergeParts([
+      ringTorus(0.280, 0.015, 0.082),
+      ringTorus(0.226, 0.018, 0.638),
+      ringTorus(0.172, 0.011, 0.736),
+    ]);
+    specs[4] = { body: mergeParts(bodyParts), trim, shadowRadius: 0.40 };
+  }
+
+  // --- 5. QUEEN (Scalloped Coronet Crown + Pearl Prongs) ---
+  {
+    const body = latheGeo([
+      ...createFootProfile(0.296),
+      [0.180, 0.248],
+      [0.124, 0.392],
+      [0.106, 0.568],
+      [0.178, 0.622],
+      [0.176, 0.648],
+      [0.120, 0.684],
+      [0.184, 0.752],
+      [0.196, 0.788],
+      [0.176, 0.824],
+      [0.222, 0.915],
+      [0.164, 0.885],
+      [0.124, 0.855],
+      [0.092, 0.912],
+      [0.044, 0.962],
+      [0.0005, 0.982],
+    ]);
+
+    const trimParts = [
+      ringTorus(0.288, 0.015, 0.084),
+      ringTorus(0.176, 0.018, 0.635),
+      ringTorus(0.194, 0.016, 0.782),
+    ];
+
+    const orb = new THREE.SphereGeometry(0.056, 18, 14);
+    orb.translate(0, 1.032, 0);
+    trimParts.push(orb);
+
+    // 8 scalloped coronet prongs with petite pearl tips
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI * 2) / 8;
+      const prong = new THREE.ConeGeometry(0.028, 0.115, 8);
+      prong.rotateZ(-Math.cos(ang) * 0.24);
+      prong.rotateX(Math.sin(ang) * 0.24);
+      prong.translate(Math.cos(ang) * 0.198, 0.935, Math.sin(ang) * 0.198);
+      trimParts.push(prong);
+
+      const pearl = new THREE.SphereGeometry(0.022, 10, 8);
+      pearl.translate(Math.cos(ang) * 0.214, 0.996, Math.sin(ang) * 0.214);
+      trimParts.push(pearl);
+    }
+
+    specs[5] = { body: normalizeForMerge(body), trim: mergeParts(trimParts), shadowRadius: 0.41 };
+  }
+
+  // --- 6. KING (Commanding Architectural Silhouette + Flared Maltese Cross) ---
+  {
+    const body = latheGeo([
+      ...createFootProfile(0.312),
+      [0.190, 0.254],
+      [0.130, 0.406],
+      [0.114, 0.592],
+      [0.192, 0.652],
+      [0.190, 0.680],
+      [0.130, 0.714],
+      [0.194, 0.780],
+      [0.210, 0.855],
+      [0.178, 0.922],
+      [0.114, 0.958],
+      [0.082, 0.985],
+      [0.0005, 0.992],
+    ]);
+
+    // Flared beveled Maltese-inspired royal cross finial
+    const cs = new THREE.Shape();
+    const w0 = 0.028, wTip = 0.048, arm = 0.132, y0 = 0.982, yMid = 1.112, yTop = 1.242;
+    cs.moveTo(-w0, y0);
+    cs.lineTo(w0, y0);
+    cs.lineTo(w0, yMid - w0);
+    cs.lineTo(arm, yMid - wTip);
+    cs.lineTo(arm, yMid + wTip);
+    cs.lineTo(w0, yMid + w0);
+    cs.lineTo(wTip, yTop);
+    cs.lineTo(-wTip, yTop);
+    cs.lineTo(-w0, yMid + w0);
+    cs.lineTo(-arm, yMid + wTip);
+    cs.lineTo(-arm, yMid - wTip);
+    cs.lineTo(-w0, yMid - w0);
+    cs.closePath();
+
+    const cross = new THREE.ExtrudeGeometry(cs, {
+      depth: 0.052,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.011,
+      bevelSegments: 3,
+    });
+    cross.translate(0, 0, -0.026);
+
+    const trim = mergeParts([
+      ringTorus(0.304, 0.016, 0.086),
+      ringTorus(0.190, 0.018, 0.666),
+      ringTorus(0.204, 0.016, 0.805),
+      cross,
+    ]);
+    specs[6] = { body: normalizeForMerge(body), trim, shadowRadius: 0.43 };
+  }
+
+  const shadowDisc = new THREE.CircleGeometry(1, 24);
+  shadowDisc.rotateX(-Math.PI / 2);
+
+  return { specs, shadowDisc };
 }
 
 export function createPieceFactory(materials, castShadow = true) {
-  const geos = createPieceGeometries();
-
-  function addPart(group, geometry, material, { shadow = castShadow } = {}) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = shadow;
-    group.add(mesh);
-    return mesh;
-  }
+  const { specs, shadowDisc } = createMergedPieceGeometries();
 
   function buildPieceMesh(pieceCode) {
     const isWhite = pieceCode > 0;
     const type = Math.abs(pieceCode);
+    const spec = specs[type];
     const bodyMat = isWhite ? materials.ivoryBody : materials.obsidianBody;
     const trimMat = isWhite ? materials.brassTrim : materials.darkBrassTrim;
+
     const group = new THREE.Group();
     group.userData.pieceCode = pieceCode;
 
-    // Soft radial contact shadow directly beneath piece base (y = 0.008)
-    const shadow = new THREE.Mesh(geos.shadowDisc, materials.contactShadowMat);
+    const shadow = new THREE.Mesh(shadowDisc, materials.contactShadowMat);
+    shadow.scale.setScalar(spec.shadowRadius);
     shadow.position.y = 0.008;
     shadow.renderOrder = 1;
     group.add(shadow);
     group.userData.shadowMesh = shadow;
 
-    if (type === 1) {
-      addPart(group, geos.padSmall, materials.feltPad, { shadow: false });
-      addPart(group, geos.pawnBody, bodyMat);
-      addPart(group, geos.pawnBaseRing, trimMat);
-      addPart(group, geos.pawnCollar, trimMat);
-    } else if (type === 2) {
-      addPart(group, geos.padMed, materials.feltPad, { shadow: false });
-      addPart(group, geos.knightBase, bodyMat);
-      addPart(group, geos.knightBaseRing, trimMat);
-      addPart(group, geos.knightCollar, trimMat);
-      const head = addPart(group, geos.knightHead, bodyMat);
-      const mane = addPart(group, geos.knightManeCrest, trimMat);
-      // Orient White knights forward (+Z -> -Z facing Black), Black knights opposite
-      const yaw = isWhite ? Math.PI * 0.5 : -Math.PI * 0.5;
-      head.rotation.y = yaw;
-      mane.rotation.y = yaw;
-    } else if (type === 3) {
-      addPart(group, geos.padMed, materials.feltPad, { shadow: false });
-      addPart(group, geos.bishopBody, bodyMat);
-      addPart(group, geos.bishopBaseRing, trimMat);
-      addPart(group, geos.bishopCollar, trimMat);
-      addPart(group, geos.bishopCleft, materials.darkAccent, { shadow: false });
-      addPart(group, geos.bishopFinial, trimMat);
-    } else if (type === 4) {
-      addPart(group, geos.padMed, materials.feltPad, { shadow: false });
-      addPart(group, geos.rookBody, bodyMat);
-      addPart(group, geos.rookBaseRing, trimMat);
-      addPart(group, geos.rookCollar, trimMat);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI * 2) / 6;
-        const merlon = addPart(group, geos.rookMerlon, bodyMat);
-        merlon.position.set(Math.cos(ang) * 0.205, 0.79, Math.sin(ang) * 0.205);
-        merlon.rotation.y = -ang + Math.PI / 2;
-      }
-    } else if (type === 5) {
-      addPart(group, geos.padMed, materials.feltPad, { shadow: false });
-      addPart(group, geos.queenBody, bodyMat);
-      addPart(group, geos.queenBaseRing, trimMat);
-      addPart(group, geos.queenCollarLow, trimMat);
-      addPart(group, geos.queenCollarHigh, trimMat);
-      addPart(group, geos.queenOrb, trimMat);
-      for (let i = 0; i < 7; i++) {
-        const ang = (i * Math.PI * 2) / 7;
-        const peak = addPart(group, geos.queenPeak, trimMat);
-        peak.position.set(Math.cos(ang) * 0.195, 0.915, Math.sin(ang) * 0.195);
-        peak.rotation.z = -Math.cos(ang) * 0.24;
-        peak.rotation.x = Math.sin(ang) * 0.24;
-      }
-    } else if (type === 6) {
-      addPart(group, geos.padLarge, materials.feltPad, { shadow: false });
-      addPart(group, geos.kingBody, bodyMat);
-      addPart(group, geos.kingBaseRing, trimMat);
-      addPart(group, geos.kingCollarLow, trimMat);
-      addPart(group, geos.kingCollarHigh, trimMat);
-      addPart(group, geos.kingCross, trimMat);
+    const bodyMesh = new THREE.Mesh(spec.body, bodyMat);
+    bodyMesh.castShadow = castShadow;
+    bodyMesh.receiveShadow = castShadow;
+    group.add(bodyMesh);
+
+    const trimMesh = new THREE.Mesh(spec.trim, trimMat);
+    trimMesh.castShadow = castShadow;
+    trimMesh.receiveShadow = castShadow;
+    group.add(trimMesh);
+
+    // Orient knights at a heroic 3/4 gallery stance so their sculpted stallion profile shines from any camera angle
+    if (type === 2) {
+      const yaw = isWhite ? -Math.PI * 0.22 : Math.PI * 0.78;
+      bodyMesh.rotation.y = yaw;
+      trimMesh.rotation.y = yaw;
     }
 
     return group;
@@ -339,7 +420,11 @@ export function createPieceFactory(materials, castShadow = true) {
   return {
     buildPieceMesh,
     dispose() {
-      Object.values(geos).forEach(g => g.dispose());
+      Object.values(specs).forEach(s => {
+        s.body.dispose();
+        s.trim.dispose();
+      });
+      shadowDisc.dispose();
     },
   };
 }
