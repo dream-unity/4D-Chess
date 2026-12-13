@@ -16,7 +16,7 @@ import { createBoard3D } from './scene/board3d.js';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'poi.4d-chess.game.v1';
-const VIEW_KEY = 'poi.4d-chess.view.v2';
+const VIEW_KEY = 'poi.4d-chess.view.v3';
 const colorName = side => (side === 1 ? 'White' : 'Black');
 const safeText = v =>
   String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,7 +42,7 @@ let hints = true;
 let coordinates = true;
 let sightlines = true;
 let deckSpread = 1.95;
-let galleryTheme = 'sunlit'; // 'sunlit' | 'midnight'
+let galleryTheme = 'midnight'; // 'midnight' (Geneva Atelier) | 'sunlit' (Limestone Gallery)
 let dockCollapsed = false;
 let drawerOpen = false;
 let hoveredSquare = null;
@@ -64,6 +64,45 @@ let lastAnnouncement = '';
 let storageAvailable = true;
 let renderedMoveLength = -1;
 
+// --- Zero-Lag WeakMap Memoization for 4D Move & Status Queries ---
+const statusCache = new WeakMap();
+const moveCache = new WeakMap();
+
+function getCachedStatus(state) {
+  let cached = statusCache.get(state);
+  if (!cached) {
+    cached = status(state);
+    statusCache.set(state, cached);
+  }
+  return cached;
+}
+
+function getCachedMovesData(state) {
+  let cached = moveCache.get(state);
+  if (!cached) {
+    const all = legalMoves(state);
+    const byFrom = new Map();
+    for (let i = 0; i < all.length; i++) {
+      const m = all[i];
+      let bucket = byFrom.get(m.from);
+      if (!bucket) {
+        bucket = [];
+        byFrom.set(m.from, bucket);
+      }
+      bucket.push(m);
+    }
+    cached = { all, byFrom };
+    moveCache.set(state, cached);
+  }
+  return cached;
+}
+
+function getCachedMoves(state, fromSq = null) {
+  const data = getCachedMovesData(state);
+  if (fromSq === null) return data.all;
+  return data.byFrom.get(fromSq) || [];
+}
+
 function currentState() {
   return lesson ? lessonPosition : reviewIndex !== null ? states[reviewIndex] : states.at(-1);
 }
@@ -71,7 +110,7 @@ function liveState() {
   return states.at(-1);
 }
 function currentStatus() {
-  const s = status(currentState());
+  const s = getCachedStatus(currentState());
   if (!lesson && reviewIndex === null && resigned !== null) {
     return { ...s, over: true, kind: 'resignation', winner: -resigned };
   }
@@ -140,7 +179,7 @@ function saveView() {
 }
 
 function applyGalleryTheme(nextTheme) {
-  galleryTheme = nextTheme === 'midnight' ? 'midnight' : 'sunlit';
+  galleryTheme = nextTheme === 'sunlit' ? 'sunlit' : 'midnight';
   document.body.dataset.theme = galleryTheme;
   const isMid = galleryTheme === 'midnight';
   const btn = $('theme-button');
@@ -148,7 +187,7 @@ function applyGalleryTheme(nextTheme) {
   if ($('theme-icon-moon')) $('theme-icon-moon').hidden = isMid;
   if ($('theme-icon-sun')) $('theme-icon-sun').hidden = !isMid;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isMid ? '#131920' : '#e8e1d4');
+  if (metaTheme) metaTheme.setAttribute('content', isMid ? '#0d1218' : '#e2ddd4');
   board3d?.setTheme(galleryTheme);
 }
 
@@ -210,22 +249,25 @@ function capturedBySide() {
 function updateReadout() {
   const state = currentState();
   const outcome = currentStatus();
-  const moves = outcome.over ? [] : legalMoves(state);
-  const destinations = selected === null ? new Set() : new Set(moves.filter(m => m.from === selected).map(m => m.to));
+  const selMoves = outcome.over || selected === null ? [] : getCachedMoves(state, selected);
+  const destinations = selMoves.length ? new Set(selMoves.map(m => m.to)) : null;
   const checkSquare = outcome.check ? state.board.indexOf(state.turn * 6) : -1;
 
   let label;
-  if (hoveredSquare !== null) {
+  if (hoveredSquare !== null && hoveredSquare !== selected) {
     const piece = state.board[hoveredSquare];
     const contents = piece ? `${colorName(Math.sign(piece))} ${PIECE_NAMES[Math.abs(piece)].toLowerCase()}` : 'Empty';
     label = `${squareName(hoveredSquare)} · ${contents}`;
     if (hoveredSquare === checkSquare) label += ' · In check';
-    if (hints && destinations.has(hoveredSquare)) {
+    if (hints && destinations && destinations.has(hoveredSquare)) {
       label += ` · ${piece ? 'Capture' : 'Move'} (${axisDeltaText(selected, hoveredSquare)})`;
     }
   } else if (selected !== null && state.board[selected]) {
     const p = state.board[selected];
-    label = `${colorName(Math.sign(p))} ${PIECE_NAMES[Math.abs(p)].toLowerCase()} · ${squareName(selected)} · ${destinations.size} legal`;
+    const count = destinations ? destinations.size : 0;
+    label = `${colorName(Math.sign(p))} ${PIECE_NAMES[Math.abs(p)].toLowerCase()} · ${squareName(selected)} · ${count} legal`;
+  } else if (hoveredSquare !== null) {
+    label = `${squareName(hoveredSquare)} · Empty`;
   } else if (state.lastMove) {
     label = `Last · ${squareName(state.lastMove.from)} → ${squareName(state.lastMove.to)} (${axisDeltaText(state.lastMove.from, state.lastMove.to)})`;
   } else {
@@ -467,9 +509,10 @@ function updateSoundButton() {
 function render() {
   const state = currentState();
   const outcome = currentStatus();
-  const moves = outcome.over ? [] : legalMoves(state);
+  const moves = outcome.over ? [] : getCachedMoves(state);
   if (selected !== null && !state.board[selected]) selected = null;
-  const destinations = selected === null ? new Set() : new Set(moves.filter(m => m.from === selected).map(m => m.to));
+  const selMoves = outcome.over || selected === null ? [] : getCachedMoves(state, selected);
+  const destinations = new Set(selMoves.map(m => m.to));
   const checkSquare = outcome.check ? state.board.indexOf(state.turn * 6) : -1;
 
   $('view-towers').setAttribute('aria-pressed', String(viewMode === 'towers'));
@@ -534,7 +577,7 @@ function startAI() {
     resigned !== null ||
     settings.mode !== 'ai' ||
     liveState().turn === settings.human ||
-    status(liveState()).over
+    getCachedStatus(liveState()).over
   ) {
     return;
   }
@@ -549,7 +592,7 @@ function startAI() {
         computerError(data.message);
         return;
       }
-      const allowed = legalMoves(liveState()).find(m => sameMove(m, data.move));
+      const allowed = getCachedMoves(liveState()).find(m => sameMove(m, data.move));
       if (!allowed) {
         computerError('Computer returned an invalid move. Retry safely.');
         return;
@@ -596,7 +639,7 @@ function commitMove(move, human = true) {
     return;
   }
 
-  if (reviewIndex !== null || resigned !== null || status(liveState()).over) return;
+  if (reviewIndex !== null || resigned !== null || getCachedStatus(liveState()).over) return;
   if (human && (thinking || (settings.mode === 'ai' && liveState().turn !== settings.human))) return;
 
   try {
@@ -610,7 +653,7 @@ function commitMove(move, human = true) {
     focusedSquare = move.to;
     save();
     sound.playPlace(piece, isCap);
-    const nextStatus = status(next);
+    const nextStatus = getCachedStatus(next);
     if (nextStatus.check && !nextStatus.over) sound.playCheck();
     render();
     if (human) startAI();
@@ -633,7 +676,7 @@ function selectSquare(sq) {
     return;
   }
   if (selected !== null && reviewIndex === null) {
-    const candidates = legalMoves(state, selected).filter(m => m.to === sq);
+    const candidates = getCachedMoves(state, selected).filter(m => m.to === sq);
     if (candidates.length) {
       if (candidates[0].promotion) {
         pendingPromotion = candidates;
@@ -849,7 +892,7 @@ function init3D() {
         sound.playHoverTick();
       },
       onDrop(fromSq, toSq) {
-        if (toSq !== null && toSq !== fromSq && legalMoves(currentState(), fromSq).some(m => m.to === toSq)) {
+        if (toSq !== null && toSq !== fromSq && getCachedMoves(currentState(), fromSq).some(m => m.to === toSq)) {
           selected = fromSq;
           selectSquare(toSq);
           return;
@@ -1155,6 +1198,13 @@ function init() {
   window.addEventListener('blur', () => {
     board3d?.cancelDrag();
   });
+
+  // Sync compass axis labels with loaded projection
+  const [a, b, c, d] = fullAxes();
+  if ($('compass-a')) $('compass-a').textContent = AXES[a];
+  if ($('compass-b')) $('compass-b').textContent = AXES[b];
+  if ($('compass-c')) $('compass-c').textContent = AXES[c];
+  if ($('compass-d')) $('compass-d').textContent = AXES[d];
 
   // Boot into initial phase ('title' unless ?autostart=1)
   applyGalleryTheme(galleryTheme);
