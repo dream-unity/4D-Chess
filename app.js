@@ -16,7 +16,7 @@ import { createBoard3D } from './scene/board3d.js';
 
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'poi.4d-chess.game.v1';
-const VIEW_KEY = 'poi.4d-chess.view.v3';
+const VIEW_KEY = 'poi.4d-chess.view.v4';
 const colorName = side => (side === 1 ? 'White' : 'Black');
 const safeText = v =>
   String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,7 +42,7 @@ let hints = true;
 let coordinates = true;
 let sightlines = true;
 let deckSpread = 2.20;
-let galleryTheme = 'midnight'; // 'midnight' (Geneva Atelier) | 'sunlit' (Limestone Gallery)
+let galleryTheme = 'sunlit'; // 'sunlit' (Architectural Gallery) | 'midnight' (Evening Mahogany Study)
 let dockCollapsed = false;
 let drawerOpen = false;
 let hoveredSquare = null;
@@ -187,7 +187,7 @@ function applyGalleryTheme(nextTheme) {
   if ($('theme-icon-moon')) $('theme-icon-moon').hidden = isMid;
   if ($('theme-icon-sun')) $('theme-icon-sun').hidden = !isMid;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isMid ? '#0d1218' : '#e2ddd4');
+  if (metaTheme) metaTheme.setAttribute('content', isMid ? '#181410' : '#e5dfd4');
   board3d?.setTheme(galleryTheme);
 }
 
