@@ -385,24 +385,26 @@ export function createPieceFactory(materials, castShadow = true) {
     const type = Math.abs(pieceCode);
     const spec = specs[type];
     const bodyMat = isWhite ? materials.ivoryBody : materials.obsidianBody;
-    const trimMat = isWhite ? materials.brassTrim : materials.darkBrassTrim;
+    const trimMat = isWhite ? materials.brassTrim : (materials.platinumTrim || materials.darkBrassTrim);
 
     const group = new THREE.Group();
     group.userData.pieceCode = pieceCode;
 
     const shadow = new THREE.Mesh(shadowDisc, materials.contactShadowMat);
-    shadow.scale.setScalar(spec.shadowRadius);
+    shadow.scale.setScalar(spec.shadowRadius * 1.12);
     shadow.position.y = 0.008;
     shadow.renderOrder = 1;
     group.add(shadow);
     group.userData.shadowMesh = shadow;
 
     const bodyMesh = new THREE.Mesh(spec.body, bodyMat);
+    bodyMesh.scale.setScalar(1.12);
     bodyMesh.castShadow = castShadow;
     bodyMesh.receiveShadow = castShadow;
     group.add(bodyMesh);
 
     const trimMesh = new THREE.Mesh(spec.trim, trimMat);
+    trimMesh.scale.setScalar(1.12);
     trimMesh.castShadow = castShadow;
     trimMesh.receiveShadow = castShadow;
     group.add(trimMesh);

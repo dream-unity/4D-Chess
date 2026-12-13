@@ -1,47 +1,47 @@
 :root,
 body[data-theme="midnight"] {
   color-scheme: dark;
-  --bg: #0d1218;
-  --surface: rgba(15, 20, 27, 0.90);
-  --surface-solid: #121821;
-  --surface-raised: #1a232f;
-  --surface-input: #0b1016;
-  --surface-hover: #222e3d;
-  --line: rgba(230, 194, 120, 0.22);
-  --line-strong: rgba(230, 194, 120, 0.56);
-  --ink: #f4f1ea;
-  --ink-soft: #d4dce3;
-  --muted: #93a3b1;
-  --gold: #e6c278;
-  --gold-bright: #f5dba0;
-  --gold-text: #10151b;
+  --bg: #080c13;
+  --surface: rgba(12, 16, 24, 0.90);
+  --surface-solid: #0f1520;
+  --surface-raised: #17202e;
+  --surface-input: #090d14;
+  --surface-hover: #202c3d;
+  --line: rgba(232, 198, 126, 0.24);
+  --line-strong: rgba(238, 206, 138, 0.62);
+  --ink: #f6f3ec;
+  --ink-soft: #d7dfe8;
+  --muted: #96a5b5;
+  --gold: #e8c47a;
+  --gold-bright: #f8dfa6;
+  --gold-text: #0d1219;
   --teal: #72c4d4;
   --danger: #f07460;
-  --shadow-soft: 0 14px 36px rgba(0, 0, 0, 0.52);
-  --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.78);
+  --shadow-soft: 0 14px 36px rgba(0, 0, 0, 0.56);
+  --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.80);
   --title-scrim: linear-gradient(
     180deg,
-    rgba(11, 16, 22, 0.86) 0%,
-    rgba(11, 16, 22, 0.40) 18%,
-    rgba(11, 16, 22, 0.0) 34%,
-    rgba(11, 16, 22, 0.0) 72%,
-    rgba(11, 16, 22, 0.76) 92%,
-    rgba(11, 16, 22, 0.92) 100%
+    rgba(8, 12, 19, 0.84) 0%,
+    rgba(8, 12, 19, 0.34) 17%,
+    rgba(8, 12, 19, 0.0) 32%,
+    rgba(8, 12, 19, 0.0) 74%,
+    rgba(8, 12, 19, 0.72) 92%,
+    rgba(8, 12, 19, 0.90) 100%
   );
   --title-scrim-mobile: linear-gradient(
     180deg,
-    rgba(11, 16, 22, 0.90) 0%,
-    rgba(11, 16, 22, 0.28) 24%,
-    rgba(11, 16, 22, 0.0) 48%,
-    rgba(11, 16, 22, 0.88) 100%
+    rgba(8, 12, 19, 0.88) 0%,
+    rgba(8, 12, 19, 0.26) 24%,
+    rgba(8, 12, 19, 0.0) 48%,
+    rgba(8, 12, 19, 0.88) 100%
   );
-  --text-glow: 0 2px 14px rgba(0, 0, 0, 0.92);
-  --compass-bg: rgba(15, 20, 27, 0.86);
-  --compass-ring: rgba(230, 194, 120, 0.30);
-  --compass-z: rgba(244, 241, 234, 0.74);
-  --guide-cta-bg: rgba(16, 22, 30, 0.92);
-  --guide-cta-hover: #1d2735;
-  --guide-badge-bg: rgba(230, 194, 120, 0.14);
+  --text-glow: 0 2px 16px rgba(0, 0, 0, 0.94);
+  --compass-bg: rgba(12, 16, 24, 0.88);
+  --compass-ring: rgba(232, 198, 126, 0.32);
+  --compass-z: rgba(246, 243, 236, 0.76);
+  --guide-cta-bg: linear-gradient(145deg, rgba(24, 31, 44, 0.96), rgba(12, 16, 24, 0.96));
+  --guide-cta-hover: linear-gradient(145deg, rgba(34, 44, 62, 0.98), rgba(18, 24, 36, 0.98));
+  --guide-badge-bg: rgba(238, 206, 138, 0.16);
   --serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -299,39 +299,39 @@ body:not([data-state="title"]) .title-overlay {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 18px 8px 10px;
+  gap: 13px;
+  min-height: 54px;
+  padding: 8px 20px 8px 10px;
   border-radius: 8px;
   background: var(--guide-cta-bg);
-  border: 1.5px solid rgba(230, 194, 120, 0.72);
-  color: #f6f1e6;
+  border: 1.5px solid rgba(238, 204, 132, 0.82);
+  color: #faf4e8;
   text-align: left;
   box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.44),
-    0 0 0 1px rgba(230, 194, 120, 0.16) inset,
-    0 0 24px rgba(230, 194, 120, 0.12);
+    0 14px 34px rgba(0, 0, 0, 0.54),
+    0 0 0 1px rgba(245, 220, 164, 0.22) inset,
+    0 0 28px rgba(232, 196, 122, 0.18);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
 }
 .how-to-play-btn:hover {
   transform: translateY(-1px);
   background: var(--guide-cta-hover);
-  border-color: #f6dca2;
+  border-color: #fbe3ad;
   box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.56),
-    0 0 0 1px rgba(246, 220, 162, 0.28) inset,
-    0 0 30px rgba(230, 194, 120, 0.24);
+    0 16px 40px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(251, 227, 173, 0.36) inset,
+    0 0 36px rgba(238, 204, 132, 0.30);
 }
 .how-to-play-btn:active {
   transform: translateY(0);
 }
 .how-to-play-badge {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 6px;
   background: var(--guide-badge-bg);
-  border: 1px solid rgba(230, 194, 120, 0.42);
-  color: #f2d493;
+  border: 1px solid rgba(238, 204, 132, 0.54);
+  color: #f8dca0;
   display: inline-grid;
   place-items: center;
   flex-shrink: 0;
@@ -339,20 +339,20 @@ body:not([data-state="title"]) .title-overlay {
 .how-to-play-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  line-height: 1.15;
+  gap: 2px;
+  line-height: 1.12;
 }
 .how-to-play-text strong {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: 0.015em;
-  color: #f8e5ba;
+  letter-spacing: 0.02em;
+  color: #fce9be;
 }
 .how-to-play-text small {
   font-family: var(--mono);
   font-size: 10.5px;
   letter-spacing: 0.03em;
-  color: #b7c3cf;
+  color: #c2cdd9;
 }
 
 .title-footer {

@@ -45,14 +45,14 @@ export function computeLayout3D({
   const squares = new Array(256);
 
   if (architecture === 'towers') {
-    const towerPitchX = 5.45;
-    const baseY = 0.34;
+    const towerPitchX = 5.08;
+    const baseY = 0.36;
     for (let slice = 0; slice < 4; slice++) {
       const visualSlice = flipped ? 3 - slice : slice;
       const offsetFromCenter = visualSlice - 1.5;
       const gx = offsetFromCenter * towerPitchX;
-      // Gentle gallery amphitheater curve keeps outer towers comfortably closer
-      const gz = Math.abs(offsetFromCenter) > 1 ? 0.72 : -0.48;
+      // Graceful museum amphitheater arc draws outer W1 & W4 towers closer to the player
+      const gz = Math.abs(offsetFromCenter) > 1 ? 0.88 : -0.42;
       const group = {
         slice,
         center: [gx, 0, gz],
@@ -158,13 +158,13 @@ export function captureSlotPosition(architecture, capturedBySide, slotIndex) {
   const row = Math.floor(slotIndex / 8);
   const col = slotIndex % 8;
   if (architecture === 'towers') {
-    // Along front-left (White's captures) and front-right (Black's captures) of the gallery plinth
+    // Discreet slim recessed capture gallery along front-left & front-right apron bevels
     const sideSign = capturedBySide === 1 ? -1 : 1;
-    const x = sideSign * (2.6 + col * 0.92);
-    const z = 4.12 + row * 0.82;
+    const x = sideSign * (2.55 + col * 0.86);
+    const z = 3.56 + row * 0.68;
     return [x, 0.03, z];
   }
-  // Along left and right recessed walnut gutters of the Grand Tabletop
+  // Along left and right recessed obsidian galleries of the Grand Tabletop
   const sideSign = capturedBySide === 1 ? -1 : 1;
   const x = sideSign * (11.15 + row * 0.86);
   const z = (col - 3.5) * 1.15;
