@@ -1,47 +1,47 @@
 :root,
 body[data-theme="midnight"] {
   color-scheme: dark;
-  --bg: #080c13;
-  --surface: rgba(12, 16, 24, 0.90);
-  --surface-solid: #0f1520;
-  --surface-raised: #17202e;
-  --surface-input: #090d14;
-  --surface-hover: #202c3d;
+  --bg: #050810;
+  --surface: rgba(9, 14, 24, 0.90);
+  --surface-solid: #0b111d;
+  --surface-raised: #131c2c;
+  --surface-input: #070b13;
+  --surface-hover: #1b283c;
   --line: rgba(232, 198, 126, 0.24);
-  --line-strong: rgba(238, 206, 138, 0.62);
+  --line-strong: rgba(238, 206, 138, 0.66);
   --ink: #f6f3ec;
   --ink-soft: #d7dfe8;
-  --muted: #96a5b5;
-  --gold: #e8c47a;
-  --gold-bright: #f8dfa6;
-  --gold-text: #0d1219;
-  --teal: #72c4d4;
+  --muted: #98a8bc;
+  --gold: #ecc87a;
+  --gold-bright: #fbe2a6;
+  --gold-text: #090d16;
+  --teal: #66d4f0;
   --danger: #f07460;
-  --shadow-soft: 0 14px 36px rgba(0, 0, 0, 0.56);
-  --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.80);
+  --shadow-soft: 0 14px 36px rgba(0, 0, 0, 0.62);
+  --shadow-modal: 0 28px 80px rgba(0, 0, 0, 0.84);
   --title-scrim: linear-gradient(
     180deg,
-    rgba(8, 12, 19, 0.84) 0%,
-    rgba(8, 12, 19, 0.34) 17%,
-    rgba(8, 12, 19, 0.0) 32%,
-    rgba(8, 12, 19, 0.0) 74%,
-    rgba(8, 12, 19, 0.72) 92%,
-    rgba(8, 12, 19, 0.90) 100%
+    rgba(5, 8, 16, 0.78) 0%,
+    rgba(5, 8, 16, 0.24) 16%,
+    rgba(5, 8, 16, 0.0) 30%,
+    rgba(5, 8, 16, 0.0) 75%,
+    rgba(5, 8, 16, 0.68) 92%,
+    rgba(5, 8, 16, 0.88) 100%
   );
   --title-scrim-mobile: linear-gradient(
     180deg,
-    rgba(8, 12, 19, 0.88) 0%,
-    rgba(8, 12, 19, 0.26) 24%,
-    rgba(8, 12, 19, 0.0) 48%,
-    rgba(8, 12, 19, 0.88) 100%
+    rgba(5, 8, 16, 0.84) 0%,
+    rgba(5, 8, 16, 0.22) 22%,
+    rgba(5, 8, 16, 0.0) 46%,
+    rgba(5, 8, 16, 0.86) 100%
   );
-  --text-glow: 0 2px 16px rgba(0, 0, 0, 0.94);
-  --compass-bg: rgba(12, 16, 24, 0.88);
-  --compass-ring: rgba(232, 198, 126, 0.32);
+  --text-glow: 0 2px 18px rgba(0, 0, 0, 0.96);
+  --compass-bg: rgba(9, 14, 24, 0.88);
+  --compass-ring: rgba(232, 198, 126, 0.34);
   --compass-z: rgba(246, 243, 236, 0.76);
-  --guide-cta-bg: linear-gradient(145deg, rgba(24, 31, 44, 0.96), rgba(12, 16, 24, 0.96));
-  --guide-cta-hover: linear-gradient(145deg, rgba(34, 44, 62, 0.98), rgba(18, 24, 36, 0.98));
-  --guide-badge-bg: rgba(238, 206, 138, 0.16);
+  --guide-cta-bg: linear-gradient(135deg, rgba(20, 29, 46, 0.96), rgba(9, 14, 24, 0.97));
+  --guide-cta-hover: linear-gradient(135deg, rgba(30, 44, 68, 0.98), rgba(14, 22, 36, 0.98));
+  --guide-badge-bg: linear-gradient(145deg, rgba(240, 200, 118, 0.24), rgba(84, 196, 244, 0.14));
   --serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -304,23 +304,25 @@ body:not([data-state="title"]) .title-overlay {
   padding: 8px 20px 8px 10px;
   border-radius: 8px;
   background: var(--guide-cta-bg);
-  border: 1.5px solid rgba(238, 204, 132, 0.82);
+  border: 1.5px solid rgba(244, 210, 134, 0.88);
   color: #faf4e8;
   text-align: left;
   box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.54),
-    0 0 0 1px rgba(245, 220, 164, 0.22) inset,
-    0 0 28px rgba(232, 196, 122, 0.18);
+    0 14px 36px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(250, 224, 166, 0.26) inset,
+    0 0 32px rgba(236, 198, 120, 0.24),
+    0 0 18px rgba(84, 196, 244, 0.14);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
 }
 .how-to-play-btn:hover {
   transform: translateY(-1px);
   background: var(--guide-cta-hover);
-  border-color: #fbe3ad;
+  border-color: #fde6b0;
   box-shadow:
-    0 16px 40px rgba(0, 0, 0, 0.62),
-    0 0 0 1px rgba(251, 227, 173, 0.36) inset,
-    0 0 36px rgba(238, 204, 132, 0.30);
+    0 16px 42px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(253, 230, 176, 0.42) inset,
+    0 0 40px rgba(240, 204, 128, 0.34),
+    0 0 22px rgba(84, 196, 244, 0.22);
 }
 .how-to-play-btn:active {
   transform: translateY(0);

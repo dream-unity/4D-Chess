@@ -374,11 +374,15 @@ function createMergedPieceGeometries() {
   const shadowDisc = new THREE.CircleGeometry(1, 24);
   shadowDisc.rotateX(-Math.PI / 2);
 
-  return { specs, shadowDisc };
+  // Precision recessed luminous spectral base halo inlaid into every chessman's weighted pedestal
+  const baseGlowRing = new THREE.TorusGeometry(0.98, 0.045, 8, 28);
+  baseGlowRing.rotateX(Math.PI / 2);
+
+  return { specs, shadowDisc, baseGlowRing };
 }
 
 export function createPieceFactory(materials, castShadow = true) {
-  const { specs, shadowDisc } = createMergedPieceGeometries();
+  const { specs, shadowDisc, baseGlowRing } = createMergedPieceGeometries();
 
   function buildPieceMesh(pieceCode) {
     const isWhite = pieceCode > 0;
@@ -386,6 +390,7 @@ export function createPieceFactory(materials, castShadow = true) {
     const spec = specs[type];
     const bodyMat = isWhite ? materials.ivoryBody : materials.obsidianBody;
     const trimMat = isWhite ? materials.brassTrim : (materials.platinumTrim || materials.darkBrassTrim);
+    const glowMat = isWhite ? materials.whiteEnergyRing : materials.blackEnergyRing;
 
     const group = new THREE.Group();
     group.userData.pieceCode = pieceCode;
@@ -409,6 +414,14 @@ export function createPieceFactory(materials, castShadow = true) {
     trimMesh.receiveShadow = castShadow;
     group.add(trimMesh);
 
+    if (glowMat) {
+      const baseR = (spec.shadowRadius * 0.72) * 1.12;
+      const energyRing = new THREE.Mesh(baseGlowRing, glowMat);
+      energyRing.scale.set(baseR, baseR, baseR);
+      energyRing.position.y = 0.036;
+      group.add(energyRing);
+    }
+
     // Orient knights at a heroic 3/4 gallery stance so their sculpted stallion profile shines from any camera angle
     if (type === 2) {
       const yaw = isWhite ? -Math.PI * 0.22 : Math.PI * 0.78;
@@ -427,6 +440,7 @@ export function createPieceFactory(materials, castShadow = true) {
         s.trim.dispose();
       });
       shadowDisc.dispose();
+      baseGlowRing.dispose();
     },
   };
 }

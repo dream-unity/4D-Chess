@@ -45,14 +45,14 @@ export function computeLayout3D({
   const squares = new Array(256);
 
   if (architecture === 'towers') {
-    const towerPitchX = 5.08;
-    const baseY = 0.36;
+    const towerPitchX = 5.18;
+    const baseY = 0.56;
     for (let slice = 0; slice < 4; slice++) {
       const visualSlice = flipped ? 3 - slice : slice;
       const offsetFromCenter = visualSlice - 1.5;
       const gx = offsetFromCenter * towerPitchX;
-      // Graceful museum amphitheater arc draws outer W1 & W4 towers closer to the player
-      const gz = Math.abs(offsetFromCenter) > 1 ? 0.88 : -0.42;
+      // Sweeping sculptural amphitheater crescent arc draws outer W1 & W4 towers toward the player
+      const gz = Math.abs(offsetFromCenter) > 1 ? 1.18 : -0.58;
       const group = {
         slice,
         center: [gx, 0, gz],
@@ -74,7 +74,7 @@ export function computeLayout3D({
       groups.push(group);
     }
   } else {
-    // Grand Terraced Walnut Tabletop: 4 trays (2x2), each with 4 stepped open decks (2x2)
+    // Grand Terraced Tabletop: 4 trays (2x2), each with 4 stepped open decks (2x2)
     const groupX = 9.9;
     const groupZ = 10.35;
     const boardPitch = 4.58;
@@ -151,17 +151,17 @@ export function computeLayout3D({
 }
 
 /**
- * Physical resting slot for a captured piece inside the table's recessed velvet rails.
+ * Physical resting slot for a captured piece along the sweeping crescent monolith rim.
  * capturedBySide: 1 (White's captured Black pieces) or -1 (Black's captured White pieces)
  */
 export function captureSlotPosition(architecture, capturedBySide, slotIndex) {
   const row = Math.floor(slotIndex / 8);
   const col = slotIndex % 8;
   if (architecture === 'towers') {
-    // Discreet slim recessed capture gallery along front-left & front-right apron bevels
     const sideSign = capturedBySide === 1 ? -1 : 1;
-    const x = sideSign * (2.55 + col * 0.86);
-    const z = 3.56 + row * 0.68;
+    const x = sideSign * (2.2 + col * 0.84);
+    const curveZ = (x * x) * 0.0155;
+    const z = 3.05 + curveZ + row * 0.66;
     return [x, 0.03, z];
   }
   // Along left and right recessed obsidian galleries of the Grand Tabletop
