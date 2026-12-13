@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import walnutUrl from '../src/assets/images/tex_walnut_wood_1797079608326.jpg';
+import calacattaUrl from '../src/assets/images/tex_calacatta_marble_1797079610414.jpg';
+import travertineUrl from '../src/assets/images/tex_roman_travertine_1797079609704.jpg';
 
 function hash2D(x, y, seed = 0) {
   let h = Math.imul(x + seed * 37, 374761393) ^ Math.imul(y + seed * 101, 668265263);
@@ -42,56 +45,95 @@ function makeCanvasTexture(size, drawFn, { srgb = true, repeat = 1, anisotropy =
   return tex;
 }
 
+function loadPbrTexture(loader, url, { repeatX = 1, repeatY = 1, anisotropy = 4, onReady } = {}) {
+  const tex = loader.load(url, () => {
+    tex.needsUpdate = true;
+    onReady?.();
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
- * Custom dark-gallery luxury studio HDR environment (replaces washed-out RoomEnvironment).
- * Narrow overhead warm softbox, cool architectural rim strip, warm side bounce, and deep dark gallery walls.
+ * Builds two bespoke architectural PMREM studio environments:
+ * - 'sunlit': Warm sunlit Roman travertine architectural conservatory (default)
+ * - 'midnight': Moody museum gallery with warm overhead track lights & crisp rim strip
  */
-export function createStudioEnvironment(renderer) {
+export function createGalleryEnvironments(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x05090c);
+  function buildEnv(mode) {
+    const envScene = new THREE.Scene();
+    const isSunlit = mode === 'sunlit';
+    envScene.background = new THREE.Color(isSunlit ? 0xe7dfd1 : 0x10161c);
 
-  // Dark matte gallery dome so glass & obsidian never wash out to milky white
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(42, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0x070d11, side: THREE.BackSide }),
-  );
-  envScene.add(dome);
-
-  const addPanel = (color, intensity, w, h, pos, lookAt) => {
-    const c = new THREE.Color(color).multiplyScalar(intensity);
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }),
+    // Architectural room enclosure dome
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(46, 24, 16),
+      new THREE.MeshBasicMaterial({
+        color: isSunlit ? 0xd9cfc0 : 0x131a22,
+        side: THREE.BackSide,
+      }),
     );
-    mesh.position.set(...pos);
-    mesh.lookAt(...lookAt);
-    envScene.add(mesh);
-  };
+    envScene.add(dome);
 
-  // Primary overhead warm gallery light-bar (creates crisp luxury specular ribbons along pieces & brass)
-  addPanel(0xfff0d4, 2.8, 22, 4.2, [0, 18, 4], [0, 0, 0]);
-  // Secondary narrow key softbox from front-left (sculpts warm alabaster dimension without clipping)
-  addPanel(0xffe1b5, 1.95, 11, 8, [-18, 12, 12], [0, 2, 0]);
-  // Cool architectural ice-teal rim strip behind right (carves razor-sharp silhouettes on obsidian pieces)
-  addPanel(0x7cc8d6, 2.15, 16, 6.5, [18, 10, -16], [0, 2, 0]);
-  // Subtle warm bronze horizon accent far-left-back
-  addPanel(0xd4a462, 1.25, 12, 4.5, [-16, 5, -16], [0, 1, 0]);
-  // Subtle floor bounce to prevent dead black undersides
-  addPanel(0x16242b, 0.75, 28, 28, [0, -12, 0], [0, 0, 0]);
+    const addPanel = (color, intensity, w, h, pos, lookAt) => {
+      const c = new THREE.Color(color).multiplyScalar(intensity);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }),
+      );
+      mesh.position.set(...pos);
+      mesh.lookAt(...lookAt);
+      envScene.add(mesh);
+    };
 
-  const rt = pmrem.fromScene(envScene, 0.035);
+    if (isSunlit) {
+      // Warm golden-hour museum atrium skylight (rich chiaroscuro, zero highlight clipping)
+      addPanel(0xfff5e4, 1.55, 24, 14, [0, 22, 2], [0, 0, 0]);
+      // Tall sunlit conservatory window on front-left (sculpts crisp specular ribbons on brass & obsidian)
+      addPanel(0xffe9c6, 2.35, 14, 16, [-22, 12, 14], [0, 2, 0]);
+      // Secondary cool clerestory fill right-front
+      addPanel(0xdbe8f4, 1.15, 16, 10, [22, 14, 10], [0, 2, 0]);
+      // Crisp cool architectural skylight rim from behind-right (carves black chessmen silhouettes)
+      addPanel(0xbcd8eb, 1.85, 22, 10, [14, 14, -20], [0, 2, 0]);
+      // Warm travertine floor bounce underneath
+      addPanel(0xa8957c, 0.85, 36, 36, [0, -14, 0], [0, 0, 0]);
+    } else {
+      // Midnight museum gallery: warm overhead spotlight bar + crisp silver-blue rim
+      addPanel(0xffeacc, 2.7, 22, 4.5, [0, 19, 4], [0, 0, 0]);
+      addPanel(0xffdfb0, 2.1, 12, 9, [-18, 12, 12], [0, 2, 0]);
+      addPanel(0x8fd0e0, 2.35, 18, 7, [18, 11, -16], [0, 2, 0]);
+      addPanel(0xd4a664, 1.35, 12, 5, [-16, 5, -16], [0, 1, 0]);
+      addPanel(0x1f2b34, 0.9, 30, 30, [0, -12, 0], [0, 0, 0]);
+    }
+
+    const rt = pmrem.fromScene(envScene, 0.032);
+    envScene.traverse(obj => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) obj.material.dispose();
+    });
+    return rt;
+  }
+
+  const sunlit = buildEnv('sunlit');
+  const midnight = buildEnv('midnight');
   pmrem.dispose();
-  envScene.traverse(obj => {
-    if (obj.geometry) obj.geometry.dispose();
-    if (obj.material) obj.material.dispose();
-  });
-  return rt;
+  return {
+    sunlit,
+    midnight,
+    dispose() {
+      sunlit.dispose();
+      midnight.dispose();
+    },
+  };
 }
 
-function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, veinStrength = 0.36, seed }) {
+function makeDarkObsidianMaps(anisotropy) {
   const size = 256;
   const albedo = makeCanvasTexture(
     size,
@@ -99,16 +141,19 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, veinStrength = 0.
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const n = fbm(x * 0.028, y * 0.028, seed);
-          const wave = Math.sin(x * 0.048 + y * 0.032 + n * 5.6);
-          const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 4.2), 2.8);
-          const grain = (hash2D(x, y, seed + 7) - 0.5) * 0.035;
+          const n = fbm(x * 0.03, y * 0.03, 27);
+          const wave = Math.sin(x * 0.05 + y * 0.034 + n * 5.2);
+          const vein = Math.pow(Math.max(0, 1 - Math.abs(wave) * 4.5), 3.0);
+          const grain = (hash2D(x, y, 31) - 0.5) * 0.03;
           const t = Math.max(0, Math.min(1, n + grain));
           const off = (y * s + x) * 4;
-          for (let c = 0; c < 3; c++) {
-            const base = baseA[c] + (baseB[c] - baseA[c]) * t;
-            img.data[off + c] = Math.round(base * (1 - vein * veinStrength) + veinColor[c] * vein * veinStrength);
-          }
+          // Rich architectural anthracite-graphite stone with delicate warm-bronze & slate veining
+          const baseR = 46 + t * 28;
+          const baseG = 51 + t * 30;
+          const baseB = 58 + t * 32;
+          img.data[off] = Math.round(baseR * (1 - vein * 0.28) + 148 * vein * 0.28);
+          img.data[off + 1] = Math.round(baseG * (1 - vein * 0.28) + 138 * vein * 0.28);
+          img.data[off + 2] = Math.round(baseB * (1 - vein * 0.28) + 126 * vein * 0.28);
           img.data[off + 3] = 255;
         }
       }
@@ -123,7 +168,7 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, veinStrength = 0.
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const n = fbm(x * 0.055, y * 0.055, seed + 41);
+          const n = fbm(x * 0.055, y * 0.055, 67);
           const val = Math.round(Math.max(0, Math.min(255, n * 255)));
           const off = (y * s + x) * 4;
           img.data[off] = img.data[off + 1] = img.data[off + 2] = val;
@@ -137,44 +182,16 @@ function makeMarbleMaps(anisotropy, { baseA, baseB, veinColor, veinStrength = 0.
   return { albedo, bump };
 }
 
-/**
- * Rich, organic ebonized dark walnut woodgrain (low-frequency cathedral waves + fine dark pores, zero laminate stripes).
- */
-function makeEbonizedWalnutMaps(anisotropy) {
-  const size = 256;
-  const albedo = makeCanvasTexture(
-    size,
+function makeGrainBump(anisotropy, scaleX = 0.04, scaleY = 0.34, seed = 73) {
+  return makeCanvasTexture(
+    256,
     (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
-          const n1 = fbm(x * 0.012, y * 0.055, 7);
-          const n2 = fbm(x * 0.035, y * 0.14, 23);
-          const cathedral = Math.sin((y * 0.085 + n1 * 6.5) + Math.sin(x * 0.025) * 1.4) * 0.5 + 0.5;
-          const pore = valueNoise(x * 0.06, y * 0.42, 41) < 0.22 ? 0.65 : 1.0;
-          const t = (cathedral * 0.52 + n2 * 0.48) * pore;
+          const v = Math.round(valueNoise(x * scaleX, y * scaleY, seed) * 255);
           const off = (y * s + x) * 4;
-          img.data[off] = Math.round(18 + t * 30);
-          img.data[off + 1] = Math.round(11 + t * 18);
-          img.data[off + 2] = Math.round(8 + t * 12);
-          img.data[off + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    { srgb: true, repeat: 1, anisotropy },
-  );
-
-  const bump = makeCanvasTexture(
-    size,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const grain = valueNoise(x * 0.04, y * 0.36, 73);
-          const val = Math.round(grain * 255);
-          const off = (y * s + x) * 4;
-          img.data[off] = img.data[off + 1] = img.data[off + 2] = val;
+          img.data[off] = img.data[off + 1] = img.data[off + 2] = v;
           img.data[off + 3] = 255;
         }
       }
@@ -182,7 +199,6 @@ function makeEbonizedWalnutMaps(anisotropy) {
     },
     { srgb: false, repeat: 1, anisotropy },
   );
-  return { albedo, bump };
 }
 
 function makeBrushedMetalBump(anisotropy) {
@@ -191,9 +207,9 @@ function makeBrushedMetalBump(anisotropy) {
     (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let y = 0; y < s; y++) {
-        const rowBias = (hash2D(0, y, 88) - 0.5) * 52;
+        const rowBias = (hash2D(0, y, 88) - 0.5) * 44;
         for (let x = 0; x < s; x++) {
-          const v = Math.max(0, Math.min(255, Math.round(128 + rowBias + (hash2D(x, y, 91) - 0.5) * 26)));
+          const v = Math.max(0, Math.min(255, Math.round(128 + rowBias + (hash2D(x, y, 91) - 0.5) * 22)));
           const off = (y * s + x) * 4;
           img.data[off] = img.data[off + 1] = img.data[off + 2] = v;
           img.data[off + 3] = 255;
@@ -210,9 +226,9 @@ function makeContactShadowTexture() {
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(2, 5, 7, 0.78)');
-  grad.addColorStop(0.52, 'rgba(2, 5, 7, 0.38)');
-  grad.addColorStop(1, 'rgba(2, 5, 7, 0)');
+  grad.addColorStop(0, 'rgba(18, 14, 10, 0.56)');
+  grad.addColorStop(0.54, 'rgba(18, 14, 10, 0.24)');
+  grad.addColorStop(1, 'rgba(18, 14, 10, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -220,27 +236,26 @@ function makeContactShadowTexture() {
   return tex;
 }
 
-export function makeStudioFloorTexture() {
+export function makeFloorShadowPoolTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 512;
+  canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 250);
-  grad.addColorStop(0, 'rgba(22, 37, 44, 0.82)');
-  grad.addColorStop(0.34, 'rgba(13, 24, 30, 0.50)');
-  grad.addColorStop(0.68, 'rgba(7, 13, 17, 0.14)');
-  grad.addColorStop(1, 'rgba(5, 9, 12, 0)');
+  const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 124);
+  grad.addColorStop(0, 'rgba(26, 20, 14, 0.42)');
+  grad.addColorStop(0.45, 'rgba(26, 20, 14, 0.18)');
+  grad.addColorStop(1, 'rgba(26, 20, 14, 0)');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * Flush brushed-bronze architectural monolith medallion texture (zero grey stickers).
+ * Brushed satin-champagne-brass architectural medallion with deeply etched typography
+ * (Cartier / Swiss watch-case engraving — zero cheap black stickers).
  */
-export function makeMonolithPlaqueTexture(text, anisotropy = 4, { compact = false } = {}) {
+export function makeBrassMedallionTexture(text, anisotropy = 4, { compact = false, dark = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = compact ? 160 : 256;
   canvas.height = compact ? 84 : 96;
@@ -248,24 +263,34 @@ export function makeMonolithPlaqueTexture(text, anisotropy = 4, { compact = fals
   const w = canvas.width;
   const h = canvas.height;
 
-  // Deep satin blackened-bronze field with subtle brushed vertical sheen
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#141c21');
-  bg.addColorStop(0.5, '#0c1216');
-  bg.addColorStop(1, '#090e12');
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  if (dark) {
+    bg.addColorStop(0, '#3a3022');
+    bg.addColorStop(0.5, '#2b2318');
+    bg.addColorStop(1, '#201a12');
+  } else {
+    bg.addColorStop(0, '#e0c893');
+    bg.addColorStop(0.5, '#c9ab6b');
+    bg.addColorStop(1, '#b18f4e');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle horizontal metallic micro-hairline top & bottom
-  ctx.fillStyle = 'rgba(222, 186, 118, 0.58)';
-  ctx.fillRect(10, 8, w - 20, 2);
-  ctx.fillStyle = 'rgba(222, 186, 118, 0.25)';
-  ctx.fillRect(10, h - 10, w - 20, 1.5);
+  // Subtle horizontal brushed-metal micro-sheen
+  ctx.fillStyle = dark ? 'rgba(255,240,200,0.08)' : 'rgba(255,255,255,0.12)';
+  for (let y = 0; y < h; y += 3) {
+    ctx.fillRect(0, y, w, 1);
+  }
 
-  ctx.fillStyle = '#ecd093';
+  // Engraved inner perimeter hairline
+  ctx.strokeStyle = dark ? 'rgba(242, 212, 148, 0.72)' : 'rgba(52, 38, 18, 0.48)';
+  ctx.lineWidth = compact ? 2.4 : 2.8;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  ctx.fillStyle = dark ? '#fce6b0' : '#1e160d';
   ctx.font = compact
-    ? '600 40px "IBM Plex Mono", ui-monospace, monospace'
-    : '600 46px "IBM Plex Mono", ui-monospace, monospace';
+    ? '700 42px "IBM Plex Mono", ui-monospace, monospace'
+    : '700 48px "IBM Plex Mono", ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, w / 2, h / 2 + 2);
@@ -277,14 +302,14 @@ export function makeMonolithPlaqueTexture(text, anisotropy = 4, { compact = fals
   return tex;
 }
 
-export function makeEdgeStripTexture(labels, anisotropy = 4) {
+export function makeEdgeStripTexture(labels, anisotropy = 4, { dark = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 512, 64);
-  ctx.fillStyle = 'rgba(232, 204, 146, 0.85)';
-  ctx.font = '500 28px "IBM Plex Mono", ui-monospace, monospace';
+  ctx.fillStyle = dark ? 'rgba(244, 224, 178, 0.88)' : 'rgba(42, 32, 20, 0.88)';
+  ctx.font = '600 28px "IBM Plex Mono", ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let i = 0; i < 4; i++) {
@@ -298,104 +323,82 @@ export function makeEdgeStripTexture(labels, anisotropy = 4) {
 }
 
 /**
- * Custom GLSL Optical Crystal & Honed Marble Deck Shader!
- * Renders an entire 4x4 beveled chess deck in ONE draw call (replaces 16+ transparent MeshPhysicalMaterials).
- * Supports smooth morph between Optical Edge-Lit Crystal (Towers) and Honed Carrara/Verde Marble (Tabletop),
- * crisp fwidth()-antialiased micro-beveled tile grid, inlaid brass hairlines, Fresnel edge-lit glass rims,
- * interactive square hover glow, and active magnetic drop ripple!
+ * REAL SHADOW-RECEIVING, IBL-REFLECTIVE PBR PLAYING SURFACE (`MeshStandardMaterial` + `onBeforeCompile`).
+ * Renders the 4x4 inlaid surface in ONE draw call with:
+ * - Full Three.js directional sunlight shadows + real PMREM studio glass/marble reflections
+ * - Smooth morph between Optical Frosted/Smoked Architectural Glass (Towers) and
+ *   Photorealistic Calacatta Gold Marble + Honed Emperador Stone (Grand Table)
+ * - Ultra-crisp fwidth()-antialiased recessed satin-brass hairline grout lines
+ * - Interactive square hover highlight + magnetic drop-ripple ring
+ * - ZERO ugly thick opaque yellow borders (framed instead by a REAL 3D chamfered brass bezel!)
  */
-export function createDeckShaderMaterial(parityOffset = 0) {
-  return new THREE.ShaderMaterial({
+export function createPbrDeckMaterial(parityOffset, mats) {
+  const uniforms = {
+    uParity: { value: parityOffset },
+    uMarbleMode: { value: 0.0 }, // 0 = optical architectural glass, 1 = Calacatta & Emperador stone
+    uMidnight: { value: 0.0 },   // 0 = sunlit conservatory, 1 = midnight gallery
+    uHighlight: { value: 1.0 },
+    uHoverCell: { value: new THREE.Vector2(-10, -10) },
+    uRipplePos: { value: new THREE.Vector2(-10, -10) },
+    uRippleStrength: { value: 0.0 },
+    uTime: { value: 0.0 },
+  };
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: mats.calacattaTex,
+    roughness: 0.22,
+    metalness: 0.06,
+    envMapIntensity: 1.15,
     transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    uniforms: {
-      uParity: { value: parityOffset },
-      uMarbleMode: { value: 0.0 }, // 0 = smoked optical crystal, 1 = honed Carrara & verde marble
-      uHighlight: { value: 1.0 },  // dims non-participating decks gently during piece selection
-      uHoverCell: { value: new THREE.Vector2(-10, -10) },
-      uRipplePos: { value: new THREE.Vector2(-10, -10) },
-      uRippleStrength: { value: 0.0 },
-      uTime: { value: 0.0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vLocalPos;
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
+    opacity: 1.0,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
 
-      void main() {
-        vLocalPos = position;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uParity;
-      uniform float uMarbleMode;
-      uniform float uHighlight;
-      uniform vec2 uHoverCell;
-      uniform vec2 uRipplePos;
-      uniform float uRippleStrength;
-      uniform float uTime;
+  mat.userData.uniforms = uniforms;
 
-      varying vec3 vLocalPos;
-      varying vec3 vWorldPos;
-      varying vec3 vWorldNormal;
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
 
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vDeckLocal;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vDeckLocal = position;`,
+      );
 
-      float noise2(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-      }
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uParity;
+        uniform float uMarbleMode;
+        uniform float uMidnight;
+        uniform float uHighlight;
+        uniform vec2 uHoverCell;
+        uniform vec2 uRipplePos;
+        uniform float uRippleStrength;
+        uniform float uTime;
+        varying vec3 vDeckLocal;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+        #else
+          vec4 sampledDiffuseColor = vec4(1.0);
+        #endif
 
-      void main() {
-        vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
-        float ndv = max(dot(N, V), 0.0);
-        float fresnel = pow(1.0 - ndv, 2.8);
-
-        // Slab spans [-2.12, 2.12] in X and Z; active 4x4 grid spans [-2.0, 2.0]
-        vec2 p = vLocalPos.xz;
-        float absMax = max(abs(p.x), abs(p.y));
-        bool isSideOrBevel = abs(N.y) < 0.72 || absMax > 2.0;
-
-        // Key + Rim directional highlights
-        vec3 Lkey = normalize(vec3(-0.45, 0.82, 0.36));
-        vec3 Lrim = normalize(vec3(0.55, 0.48, -0.68));
-        vec3 Hkey = normalize(Lkey + V);
-        vec3 Hrim = normalize(Lrim + V);
-        float diff = max(dot(N, Lkey), 0.0);
-        float specKey = pow(max(dot(N, Hkey), 0.0), 42.0);
-        float specRim = pow(max(dot(N, Hrim), 0.0), 28.0);
-
-        if (isSideOrBevel) {
-          // Edge-lit cut optical crystal rim (Towers) vs brushed satin bronze & honed stone edge (Tabletop)
-          vec3 crystalEdge = mix(vec3(0.24, 0.44, 0.48), vec3(0.88, 0.75, 0.50), 0.38 + fresnel * 0.52);
-          crystalEdge += vec3(0.95, 0.85, 0.62) * specKey * 0.65 + vec3(0.52, 0.88, 0.90) * specRim * 0.45;
-          vec3 marbleEdge = vec3(0.54, 0.44, 0.27) * (0.45 + diff * 0.55) + vec3(1.0, 0.9, 0.68) * specKey * 0.55;
-          vec3 edgeCol = mix(crystalEdge, marbleEdge, uMarbleMode);
-          // Outer chamfer highlight
-          float outerLine = smoothstep(2.05, 2.12, absMax);
-          edgeCol += vec3(0.96, 0.84, 0.58) * outerLine * (0.32 + 0.22 * uHighlight);
-          float alpha = mix(0.86, 1.0, uMarbleMode);
-          gl_FragColor = vec4(edgeCol * mix(0.68, 1.0, uHighlight), alpha);
-          return;
-        }
-
-        // Inside the 4x4 grid: map [-2, 2] -> [0, 4]
+        // Map local XZ [-2, 2] -> [0, 4] cells
+        vec2 p = vDeckLocal.xz;
         vec2 grid = p + 2.0;
         vec2 cellIdx = floor(clamp(grid, 0.0, 3.999));
         vec2 cellUv = fract(grid);
@@ -403,81 +406,105 @@ export function createDeckShaderMaterial(parityOffset = 0) {
         float parity = mod(cellIdx.x + (3.0 - cellIdx.y) + uParity, 2.0);
         float isLight = 1.0 - parity;
 
-        // Crisp anti-aliased micro-beveled tile seam + brass hairline grid groove
+        // Crisp anti-aliased micro-inlaid brass hairline grid
         vec2 distEdge = min(cellUv, 1.0 - cellUv);
         float minEdge = min(distEdge.x, distEdge.y);
-        float aa = max(fwidth(minEdge), 0.008);
-        float groove = 1.0 - smoothstep(0.016, 0.016 + aa * 1.4, minEdge);
-        float innerBevel = smoothstep(0.016, 0.048, minEdge) * (1.0 - smoothstep(0.048, 0.095, minEdge));
+        float aa = max(fwidth(minEdge), 0.006);
+        float groove = 1.0 - smoothstep(0.013, 0.013 + aa * 1.4, minEdge);
 
-        // Subtle stone / frosted quartz micro-veining
-        float n = noise2(p * 2.4 + cellIdx * 1.7);
-        float vein = smoothstep(0.52, 0.78, sin(p.x * 2.1 + p.y * 1.5 + n * 4.2) * 0.5 + 0.5);
+        // Photographic Calacatta marble texture sample drives organic stone richness
+        vec3 calacatta = sampledDiffuseColor.rgb;
+        float luma = dot(calacatta, vec3(0.299, 0.587, 0.114));
 
-        // --- CRYSTAL MODE (Towers): Frosted champagne quartz vs deep smoked obsidian glass ---
-        vec3 crystalLight = mix(vec3(0.46, 0.54, 0.52), vec3(0.60, 0.65, 0.60), n * 0.55 + vein * 0.25);
-        vec3 crystalDark = mix(vec3(0.09, 0.16, 0.19), vec3(0.14, 0.23, 0.27), n * 0.65);
-        vec3 colCrystal = mix(crystalDark, crystalLight, isLight);
-        colCrystal *= (0.68 + diff * 0.34);
-        colCrystal += vec3(0.84, 0.90, 0.88) * fresnel * mix(0.16, 0.26, isLight);
-        colCrystal += vec3(1.0, 0.94, 0.82) * specKey * 0.22 + vec3(0.55, 0.88, 0.92) * specRim * 0.14;
-        colCrystal += vec3(0.86, 0.74, 0.50) * innerBevel * 0.10;
-        float alphaCrystal = mix(0.38, 0.58, isLight);
+        // --- CRYSTAL MODE (Towers): Clear Optical Frosted Quartz vs Smoked Architectural Bronze-Slate Glass ---
+        // Linear-space calibrated so dark tiles are genuine smoked slate-bronze (never pale grey!)
+        // and light tiles stay crystal-clear so pieces on lower Z-decks shine cleanly through!
+        vec3 glassLightSun = mix(vec3(0.56, 0.52, 0.45), calacatta * 0.68, 0.52);
+        vec3 glassDarkSun  = mix(vec3(0.068, 0.082, 0.094), vec3(0.115, 0.132, 0.145), luma * 0.55);
 
-        // --- MARBLE MODE (Grand Tabletop): Honed Carrara pearl vs deep verde-basalt marble ---
-        vec3 marbleLight = mix(vec3(0.62, 0.68, 0.64), vec3(0.76, 0.78, 0.72), n * 0.5 + vein * 0.35);
-        vec3 marbleDark = mix(vec3(0.13, 0.24, 0.26), vec3(0.20, 0.33, 0.35), n * 0.5 + vein * 0.3);
+        vec3 glassLightMid = mix(vec3(0.40, 0.42, 0.40), calacatta * 0.54, 0.48);
+        vec3 glassDarkMid  = mix(vec3(0.042, 0.064, 0.084), vec3(0.082, 0.115, 0.140), luma * 0.55);
+
+        vec3 colCrystal = mix(
+          mix(glassDarkSun, glassDarkMid, uMidnight),
+          mix(glassLightSun, glassLightMid, uMidnight),
+          isLight
+        );
+        float alphaCrystal = mix(
+          mix(0.54, 0.48, uMidnight),
+          mix(0.36, 0.40, uMidnight),
+          isLight
+        );
+
+        // --- GRAND TABLE MODE: Honed Calacatta Gold Marble vs Deep Emperador Espresso-Slate ---
+        vec3 marbleLight = calacatta * mix(0.74, 0.68, uMidnight);
+        vec3 marbleDark  = mix(vec3(0.062, 0.052, 0.044), vec3(0.112, 0.096, 0.082), luma * 0.65);
         vec3 colMarble = mix(marbleDark, marbleLight, isLight);
-        colMarble *= (0.64 + diff * 0.42);
-        colMarble += vec3(1.0, 0.95, 0.84) * specKey * 0.28 + vec3(0.60, 0.85, 0.88) * specRim * 0.12;
 
-        vec3 baseCol = mix(colCrystal, colMarble, uMarbleMode);
+        vec3 tileCol = mix(colCrystal, colMarble, uMarbleMode);
         float alpha = mix(alphaCrystal, 1.0, uMarbleMode);
 
-        // Recessed brushed-brass hairline grid between every square
-        vec3 brassGroove = vec3(0.72, 0.58, 0.34) * (0.55 + diff * 0.45);
-        baseCol = mix(baseCol, brassGroove, groove * mix(0.62, 0.82, uMarbleMode));
-        alpha = max(alpha, groove * mix(0.82, 1.0, uMarbleMode));
+        // Inlaid satin champagne-brass micro-grout lines between squares
+        vec3 brassLine = mix(vec3(0.56, 0.43, 0.22), vec3(0.66, 0.52, 0.28), uMidnight);
+        tileCol = mix(tileCol, brassLine, groove * mix(0.72, 0.88, uMarbleMode));
+        alpha = max(alpha, groove * mix(0.92, 1.0, uMarbleMode));
 
-        // Interactive hovered square luminous inlay
+        // Subtle warm highlight when hovering a specific square
         float isHover = step(length(cellIdx - uHoverCell), 0.25);
         if (isHover > 0.5) {
-          float rimGlow = 1.0 - smoothstep(0.03, 0.16, minEdge);
-          baseCol += vec3(0.95, 0.80, 0.45) * (0.14 + rimGlow * 0.35);
-          alpha = max(alpha, 0.72);
+          float rimGlow = 1.0 - smoothstep(0.02, 0.15, minEdge);
+          vec3 hoverTint = mix(vec3(0.88, 0.68, 0.28), vec3(0.98, 0.82, 0.44), uMidnight);
+          tileCol = mix(tileCol, hoverTint, 0.22 + rimGlow * 0.38);
+          alpha = max(alpha, 0.86);
         }
 
-        // Tactile magnetic ripple ring directly beneath a dragged piece
+        // Tactile magnetic brass ripple ring directly beneath a carried piece
         if (uRippleStrength > 0.01) {
           float d = length(p - uRipplePos);
-          float ring = exp(-pow((d - 0.34 - sin(uTime * 5.0) * 0.04) * 14.0, 2.0));
-          float core = exp(-d * d * 18.0) * 0.35;
-          baseCol += vec3(1.0, 0.86, 0.52) * (ring * 0.85 + core) * uRippleStrength;
-          alpha = max(alpha, (ring * 0.8 + core * 0.5) * uRippleStrength);
+          float ring = exp(-pow((d - 0.34 - sin(uTime * 5.0) * 0.035) * 15.0, 2.0));
+          float core = exp(-d * d * 18.0) * 0.28;
+          vec3 ripCol = vec3(0.96, 0.78, 0.38);
+          tileCol = mix(tileCol, ripCol, clamp((ring * 0.78 + core) * uRippleStrength, 0.0, 0.92));
+          alpha = max(alpha, (ring * 0.85 + core * 0.5) * uRippleStrength);
         }
 
-        // Subtle dimming of inactive decks when inspecting a selected piece
-        float dim = mix(0.66, 1.0, uHighlight);
-        baseCol *= dim;
-        alpha *= mix(0.76, 1.0, uHighlight);
+        // Gentle focus dimming on non-participating decks during move inspection
+        tileCol *= mix(0.76, 1.0, uHighlight);
+        alpha *= mix(0.78, 1.0, uHighlight);
 
-        gl_FragColor = vec4(baseCol, clamp(alpha, 0.0, 1.0));
-      }
-    `,
-  });
+        diffuseColor.rgb = tileCol;
+        diffuseColor.a = clamp(alpha, 0.0, 1.0);
+        `,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = roughness;
+        // Frosted light tiles feel satin; smoked dark tiles feel crisper polished crystal
+        float pMod = mod(floor(clamp(vDeckLocal.x + 2.0, 0.0, 3.999)) + (3.0 - floor(clamp(vDeckLocal.z + 2.0, 0.0, 3.999))) + uParity, 2.0);
+        float lightCell = 1.0 - pMod;
+        roughnessFactor = mix(mix(0.14, 0.34, lightCell), mix(0.28, 0.22, lightCell), uMarbleMode);
+        `,
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'pbr-architectural-deck-v3';
+  return mat;
 }
 
 /**
- * Animated GLSL 4D Energy-Filament Shader for sightlines & check beams.
- * Creates luminous tapered light threads with directional pulses traveling outward across 4D space.
+ * Optical-Fiber 4D Sightline Shader:
+ * Uses NormalBlending with crisp jewel-toned pigment + traveling luminous specular pulse
+ * so 4D move paths read with razor precision in BOTH Sunlit Conservatory AND Midnight Gallery!
  */
-export function createSightlineShaderMaterial(colorHex, { opacity = 0.68, speed = 2.4, pulseBoost = 0.55 } = {}) {
+export function createSightlineShaderMaterial(dayHex, nightHex, { opacity = 0.84, speed = 2.1, pulseBoost = 0.65 } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
-      uColor: { value: new THREE.Color(colorHex) },
+      uDayColor: { value: new THREE.Color(dayHex) },
+      uNightColor: { value: new THREE.Color(nightHex) },
+      uMidnight: { value: 0.0 },
       uOpacity: { value: opacity },
       uTime: { value: 0.0 },
       uSpeed: { value: speed },
@@ -491,7 +518,9 @@ export function createSightlineShaderMaterial(colorHex, { opacity = 0.68, speed 
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
+      uniform vec3 uDayColor;
+      uniform vec3 uNightColor;
+      uniform float uMidnight;
       uniform float uOpacity;
       uniform float uTime;
       uniform float uSpeed;
@@ -499,152 +528,174 @@ export function createSightlineShaderMaterial(colorHex, { opacity = 0.68, speed 
       varying vec2 vUv;
 
       void main() {
-        // Directional energy pulse flowing along the 4D trajectory from origin (u=0) -> target (u=1)
+        vec3 baseCol = mix(uDayColor, uNightColor, uMidnight);
         float wave = pow(0.5 + 0.5 * sin((vUv.x * 10.0 - uTime * uSpeed) * 3.14159), 4.0);
-        float endFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
-        float core = 0.58 + wave * uPulseBoost;
-        vec3 col = uColor * (1.0 + wave * 0.55);
-        gl_FragColor = vec4(col, uOpacity * core * (0.45 + 0.55 * endFade));
+        float endFade = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+        vec3 pulseHighlight = mix(vec3(1.0, 0.97, 0.88), baseCol * 1.45, 0.35);
+        vec3 col = mix(baseCol, pulseHighlight, wave * uPulseBoost);
+        float alpha = uOpacity * (0.62 + 0.38 * endFade) * (0.82 + 0.18 * wave);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
       }
     `,
   });
 }
 
-export function createMaterialLibrary(renderer, isSoftwareGl) {
+export function createMaterialLibrary(renderer, isSoftwareGl, onTextureReady) {
   const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const loader = new THREE.TextureLoader();
   const textures = [];
   const materials = [];
   const trackTex = t => { textures.push(t); return t; };
   const trackMat = m => { materials.push(m); return m; };
 
-  // Warm honed Carrara alabaster (calibrated so it NEVER blows out to flat white)
-  const ivoryMaps = makeMarbleMaps(maxAniso, {
-    baseA: [212, 198, 170],
-    baseB: [236, 224, 198],
-    veinColor: [164, 144, 114],
-    veinStrength: 0.34,
-    seed: 11,
-  });
-  trackTex(ivoryMaps.albedo);
-  trackTex(ivoryMaps.bump);
+  // 3 Photorealistic Architectural PBR Albedo Textures (zero external URLs, bundled locally)
+  const walnutTex = trackTex(loadPbrTexture(loader, walnutUrl, { repeatX: 2, repeatY: 1, anisotropy: maxAniso, onReady: onTextureReady }));
+  const calacattaTex = trackTex(loadPbrTexture(loader, calacattaUrl, { repeatX: 1, repeatY: 1, anisotropy: maxAniso, onReady: onTextureReady }));
+  const travertineTex = trackTex(loadPbrTexture(loader, travertineUrl, { repeatX: 6, repeatY: 6, anisotropy: maxAniso, onReady: onTextureReady }));
+  const travertineColTex = trackTex(loadPbrTexture(loader, travertineUrl, { repeatX: 1.5, repeatY: 3, anisotropy: maxAniso, onReady: onTextureReady }));
 
-  // Deep honed gunmetal-obsidian with crisp slate-silver mineral veining (reads clearly on dark crystal)
-  const obsidianMaps = makeMarbleMaps(maxAniso, {
-    baseA: [42, 54, 65],
-    baseB: [76, 93, 108],
-    veinColor: [148, 174, 192],
-    veinStrength: 0.30,
-    seed: 27,
-  });
+  const walnutBump = trackTex(makeGrainBump(maxAniso, 0.035, 0.32, 73));
+  const stoneBump = trackTex(makeGrainBump(maxAniso, 0.07, 0.07, 19));
+  const brushedBump = trackTex(makeBrushedMetalBump(maxAniso));
+  const obsidianMaps = makeDarkObsidianMaps(maxAniso);
   trackTex(obsidianMaps.albedo);
   trackTex(obsidianMaps.bump);
-
-  const walnutMaps = makeEbonizedWalnutMaps(maxAniso);
-  trackTex(walnutMaps.albedo);
-  trackTex(walnutMaps.bump);
-
-  const brushedBump = trackTex(makeBrushedMetalBump(maxAniso));
   const contactShadowTex = trackTex(makeContactShadowTexture());
 
-  // Lean MeshStandardMaterial (5x faster fragment shader than MeshPhysicalMaterial + clearcoat, looks richer with dark-gallery PMREM!)
+  // --- Sculptural Chessmen Materials ---
+  // White: Warm Honed Italian Travertine-Alabaster (sculptural depth, zero sunlit highlight clipping!)
   const ivoryBody = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: ivoryMaps.albedo,
-    bumpMap: ivoryMaps.bump,
-    bumpScale: 0.007,
-    roughness: 0.30,
-    metalness: 0.05,
-    envMapIntensity: 0.92,
+    color: 0xe6dac6,
+    map: calacattaTex,
+    bumpMap: stoneBump,
+    bumpScale: 0.008,
+    roughness: 0.32,
+    metalness: 0.04,
+    envMapIntensity: 0.78,
   }));
 
+  // Black: Honed Patinated Gunmetal-Ebony / Anthracite Stone (crisp highlights, NEVER vanishes!)
   const obsidianBody = trackMat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: obsidianMaps.albedo,
     bumpMap: obsidianMaps.bump,
     bumpScale: 0.008,
     roughness: 0.24,
-    metalness: 0.34,
-    envMapIntensity: 1.55,
+    metalness: 0.38,
+    envMapIntensity: 1.48,
   }));
 
+  // 18k Satin Champagne Brass (Bezels, White Piece Collars, Inlays)
   const brassTrim = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xe0b972,
-    bumpMap: brushedBump,
-    bumpScale: 0.005,
-    metalness: 0.90,
-    roughness: 0.23,
-    envMapIntensity: 1.35,
-  }));
-
-  const darkBrassTrim = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xd0a35c,
+    color: 0xd8ae62,
     bumpMap: brushedBump,
     bumpScale: 0.005,
     metalness: 0.88,
     roughness: 0.25,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.20,
   }));
 
-  const blackenedBronze = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x1c2429,
+  // Burnished Antique Warm Gold-Bronze (Black Piece Finials & Collars, Cantilever Brackets)
+  const darkBrassTrim = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xc99a4e,
+    bumpMap: brushedBump,
+    bumpScale: 0.005,
+    metalness: 0.86,
+    roughness: 0.26,
+    envMapIntensity: 1.28,
+  }));
+
+  // Architectural Oil-Rubbed Patinated Bronze (Rear Cantilever Spines & Pedestal Collars)
+  const patinatedBronze = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x3b332b,
     bumpMap: brushedBump,
     bumpScale: 0.004,
-    metalness: 0.72,
-    roughness: 0.36,
+    metalness: 0.78,
+    roughness: 0.34,
     envMapIntensity: 1.15,
   }));
 
+  // --- Heirloom Furniture & Architectural Gallery Room Materials ---
   const walnut = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: walnutMaps.albedo,
-    bumpMap: walnutMaps.bump,
-    bumpScale: 0.016,
-    roughness: 0.66,
-    metalness: 0.04,
-    envMapIntensity: 0.52,
+    color: 0xe8ded2,
+    map: walnutTex,
+    bumpMap: walnutBump,
+    bumpScale: 0.014,
+    roughness: 0.48,
+    metalness: 0.05,
+    envMapIntensity: 0.76,
   }));
 
-  const basaltStone = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x121c21,
-    bumpMap: obsidianMaps.bump,
-    bumpScale: 0.008,
-    roughness: 0.62,
-    metalness: 0.12,
-    envMapIntensity: 0.85,
+  const travertinePlinth = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xc8bca8,
+    map: travertineColTex,
+    bumpMap: stoneBump,
+    bumpScale: 0.014,
+    roughness: 0.78,
+    metalness: 0.02,
+    envMapIntensity: 0.48,
   }));
 
-  const captureVelvet = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x0d2624,
-    roughness: 0.95,
+  const galleryFloorMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xdad0be,
+    map: travertineTex,
+    bumpMap: stoneBump,
+    bumpScale: 0.012,
+    roughness: 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.38,
+  }));
+
+  const galleryWallMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xd6cbb8,
+    map: travertineColTex,
+    bumpMap: stoneBump,
+    bumpScale: 0.01,
+    roughness: 0.88,
     metalness: 0.0,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.34,
   }));
 
-  const feltPad = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x102824,
+  // Warm Saddle-Espresso / Deep Terracotta Suede for Recessed Capture Wells
+  const captureVelvet = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x2a1f1a,
     roughness: 0.94,
     metalness: 0.0,
+    envMapIntensity: 0.35,
   }));
 
   const contactShadowMat = trackMat(new THREE.MeshBasicMaterial({
     map: contactShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.64,
+    opacity: 0.72,
   }));
 
   return {
     maxAniso,
+    calacattaTex,
+    walnutTex,
+    travertineTex,
     ivoryBody,
     obsidianBody,
     brassTrim,
     darkBrassTrim,
-    blackenedBronze,
+    patinatedBronze,
     walnut,
-    basaltStone,
+    travertinePlinth,
+    galleryFloorMat,
+    galleryWallMat,
     captureVelvet,
-    feltPad,
     contactShadowMat,
+    setTheme(isMidnight) {
+      // Harmonize room walls, stone, and ivory chessmen across Golden-Hour Sunlit & Midnight Gallery
+      galleryFloorMat.color.setHex(isMidnight ? 0x262d34 : 0xdad0be);
+      galleryWallMat.color.setHex(isMidnight ? 0x1e252c : 0xd6cbb8);
+      travertinePlinth.color.setHex(isMidnight ? 0x4b4a48 : 0xc8bca8);
+      walnut.color.setHex(isMidnight ? 0xb5a392 : 0xe8ded2);
+      ivoryBody.color.setHex(isMidnight ? 0xf3ece0 : 0xe6dac6);
+      contactShadowMat.opacity = isMidnight ? 0.68 : 0.72;
+    },
     dispose() {
       materials.forEach(m => m.dispose());
       textures.forEach(t => t.dispose());

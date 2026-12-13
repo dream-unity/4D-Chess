@@ -42,6 +42,7 @@ let hints = true;
 let coordinates = true;
 let sightlines = true;
 let deckSpread = 1.95;
+let galleryTheme = 'sunlit'; // 'sunlit' | 'midnight'
 let dockCollapsed = false;
 let drawerOpen = false;
 let hoveredSquare = null;
@@ -131,10 +132,24 @@ function saveView() {
         coordinates,
         sightlines,
         deckSpread,
+        galleryTheme,
         muted: sound.isMuted(),
       }),
     );
   } catch {}
+}
+
+function applyGalleryTheme(nextTheme) {
+  galleryTheme = nextTheme === 'midnight' ? 'midnight' : 'sunlit';
+  document.body.dataset.theme = galleryTheme;
+  const isMid = galleryTheme === 'midnight';
+  const btn = $('theme-button');
+  if (btn) btn.setAttribute('aria-pressed', String(isMid));
+  if ($('theme-icon-moon')) $('theme-icon-moon').hidden = isMid;
+  if ($('theme-icon-sun')) $('theme-icon-sun').hidden = !isMid;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isMid ? '#131920' : '#e8e1d4');
+  board3d?.setTheme(galleryTheme);
 }
 
 function load() {
@@ -158,6 +173,9 @@ function load() {
       if (typeof v.deckSpread === 'number' && v.deckSpread >= 1.1 && v.deckSpread <= 2.65) {
         deckSpread = v.deckSpread;
       }
+      if (v.galleryTheme === 'sunlit' || v.galleryTheme === 'midnight') {
+        galleryTheme = v.galleryTheme;
+      }
       if (typeof v.muted === 'boolean') sound.setMuted(v.muted);
     }
   } catch {}
@@ -165,6 +183,8 @@ function load() {
   const params = new URLSearchParams(location.search);
   const reqView = params.get('view');
   if (['towers', 'tabletop', 'atlas'].includes(reqView)) viewMode = reqView;
+  const reqTheme = params.get('theme');
+  if (reqTheme === 'sunlit' || reqTheme === 'midnight') galleryTheme = reqTheme;
   if (params.get('autostart') === '1') gamePhase = 'playing';
 
   $('notes').value = notes;
@@ -975,6 +995,10 @@ function init() {
     board3d?.fitCamera(false);
   });
   $('undo-button').addEventListener('click', undo);
+  $('theme-button')?.addEventListener('click', () => {
+    applyGalleryTheme(galleryTheme === 'sunlit' ? 'midnight' : 'sunlit');
+    saveView();
+  });
   $('sound-button').addEventListener('click', () => {
     sound.setMuted(!sound.isMuted());
     updateSoundButton();
@@ -1114,12 +1138,17 @@ function init() {
     if (gamePhase !== 'playing') return;
     const k = event.key.toLowerCase();
     if (k === 'h') setDockCollapsed(!dockCollapsed);
-    else if (k === 'm') {
+    else if (k === 'l') {
+      applyGalleryTheme(galleryTheme === 'sunlit' ? 'midnight' : 'sunlit');
+      saveView();
+    } else if (k === 'm') {
       sound.setMuted(!sound.isMuted());
       updateSoundButton();
       saveView();
-    } else if (k === 'f') {
+    } else if (k === 'f' || k === '0') {
       board3d?.fitCamera(false);
+    } else if (k === '1' || k === '2' || k === '3' || k === '4') {
+      board3d?.focusTower(Number(k) - 1);
     }
   });
 
@@ -1128,6 +1157,7 @@ function init() {
   });
 
   // Boot into initial phase ('title' unless ?autostart=1)
+  applyGalleryTheme(galleryTheme);
   setPhase(gamePhase);
   render();
   if (gamePhase === 'playing') startAI();

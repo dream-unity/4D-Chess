@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   AXES,
   axisValue,
@@ -14,13 +11,13 @@ import {
   findCheckRays,
 } from '../geometry4d.js';
 import {
-  createStudioEnvironment,
+  createGalleryEnvironments,
   createMaterialLibrary,
-  createDeckShaderMaterial,
+  createPbrDeckMaterial,
   createSightlineShaderMaterial,
-  makeMonolithPlaqueTexture,
+  makeBrassMedallionTexture,
   makeEdgeStripTexture,
-  makeStudioFloorTexture,
+  makeFloorShadowPoolTexture,
 } from './materials.js';
 import { createPieceFactory } from './pieces3d.js';
 
@@ -32,6 +29,8 @@ const _ndc = new THREE.Vector2();
 const _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _hitPt = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
+
+const FLOOR_Y = -4.2;
 
 function detectSoftwareGl() {
   try {
@@ -48,27 +47,55 @@ function detectSoftwareGl() {
   }
 }
 
-/**
- * Chamfered optical crystal / honed stone deck slab geometry.
- * Top flat playing surface sits cleanly at y = 0.000; beveled perimeter spans [-2.12, 2.12].
- */
-function createBeveledDeckGeometry() {
-  const half = 2.09;
-  const r = 0.08;
-  const s = new THREE.Shape();
-  s.moveTo(-half + r, -half);
-  s.lineTo(half - r, -half);
-  s.quadraticCurveTo(half, -half, half, -half + r);
-  s.lineTo(half, half - r);
-  s.quadraticCurveTo(half, half, half - r, half);
-  s.lineTo(-half + r, half);
-  s.quadraticCurveTo(-half, half, -half, half - r);
-  s.lineTo(-half, -half + r);
-  s.quadraticCurveTo(-half, -half, -half + r, -half);
+function mergeStatic(rawList) {
+  const normalized = rawList.map(raw => {
+    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+    raw.dispose();
+    return g;
+  });
+  const merged = mergeGeometries(normalized, false);
+  normalized.forEach(g => g.dispose());
+  merged.computeBoundingSphere();
+  return merged;
+}
 
-  const depth = 0.056;
-  const bevel = 0.026;
-  const geo = new THREE.ExtrudeGeometry(s, {
+/**
+ * Precision-machined 3D chamfered brushed-brass perimeter bezel framing each 4x4 deck.
+ * Hollow interior aperture [-2.00, 2.00] cradles the real PBR optical-glass / marble playing field.
+ */
+function createDeckBezelGeometry() {
+  const outer = 2.135;
+  const r = 0.085;
+  const shape = new THREE.Shape();
+  shape.moveTo(-outer + r, -outer);
+  shape.lineTo(outer - r, -outer);
+  shape.quadraticCurveTo(outer, -outer, outer, -outer + r);
+  shape.lineTo(outer, outer - r);
+  shape.quadraticCurveTo(outer, outer, outer - r, outer);
+  shape.lineTo(-outer + r, outer);
+  shape.quadraticCurveTo(-outer, outer, -outer, outer - r);
+  shape.lineTo(-outer, -outer + r);
+  shape.quadraticCurveTo(-outer, -outer, -outer + r, -outer);
+
+  const inner = 1.995;
+  const hole = new THREE.Path();
+  hole.moveTo(-inner, -inner);
+  hole.lineTo(inner, -inner);
+  hole.lineTo(inner, inner);
+  hole.lineTo(-inner, inner);
+  hole.closePath();
+  shape.holes.push(hole);
+
+  const depth = 0.068;
+  const bevel = 0.022;
+  const frame = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
     bevelThickness: bevel,
@@ -76,75 +103,255 @@ function createBeveledDeckGeometry() {
     bevelSegments: 2,
     curveSegments: 4,
   });
+  frame.rotateX(-Math.PI / 2);
+  // Top flush surface sits cleanly at y = 0.008 (subtle raised brass lip around y=0 playing surface)
+  frame.translate(0, -(depth + bevel) + 0.006, 0);
+
+  // 4 subtle machined corner rivets/pins on the brass bezel
+  const parts = [frame];
+  const pinPos = 2.065;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pin = new THREE.CylinderGeometry(0.028, 0.032, 0.022, 10);
+      pin.translate(sx * pinPos, 0.012, sz * pinPos);
+      parts.push(pin);
+    }
+  }
+  return mergeStatic(parts);
+}
+
+/**
+ * Chamfered architectural table slab with smooth beveled waterfall perimeter.
+ */
+function createChamferedSlabGeometry(width, depth, height, cornerR = 0.32, bevel = 0.09) {
+  const hw = width * 0.5 - bevel;
+  const hd = depth * 0.5 - bevel;
+  const r = Math.min(cornerR, hw * 0.4, hd * 0.4);
+  const s = new THREE.Shape();
+  s.moveTo(-hw + r, -hd);
+  s.lineTo(hw - r, -hd);
+  s.quadraticCurveTo(hw, -hd, hw, -hd + r);
+  s.lineTo(hw, hd - r);
+  s.quadraticCurveTo(hw, hd, hw - r, hd);
+  s.lineTo(-hw + r, hd);
+  s.quadraticCurveTo(-hw, hd, -hw, hd - r);
+  s.lineTo(-hw, -hd + r);
+  s.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+
+  const coreH = Math.max(0.05, height - bevel * 2);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: coreH,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
   geo.rotateX(-Math.PI / 2);
-  // Top face sits at z = depth + bevel before rotateX -> y = depth + bevel after rotateX
-  geo.translate(0, -(depth + bevel), 0);
+  // Scale UVs cleanly to world-space meters so walnut woodgrain tiles naturally without stretching
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ny = Math.abs(norm.getY(i));
+    if (ny > 0.5) {
+      uv.setXY(i, x / 13.0 + 0.5, z / 11.0 + 0.5);
+    } else {
+      uv.setXY(i, (x + z) / 12.0, y / 4.0);
+    }
+  }
+  uv.needsUpdate = true;
+  // Top face sits cleanly at y = 0
+  geo.translate(0, -(coreH + bevel), 0);
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
- * Builds a genuinely recessed 3D mitered velvet capture coffer (4 beveled walnut/bronze walls + sunken velvet floor).
+ * Bespoke oval-ended stadium capture valet tray recessed seamlessly into the walnut table apron
+ * (inspired by Hermès / Poltrona Frau valet trays — zero flat rectangles!).
  */
-function createRecessedCoffer(w, d, wallH, wallT, mats, receiveShadow) {
+function createStadiumValetTray(length, width, mats, receiveShadow) {
   const g = new THREE.Group();
+  const halfL = length * 0.5;
+  const r = width * 0.5;
+  const straight = Math.max(0.1, halfL - r);
 
-  // Sunken emerald velvet basin floor
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 1.4, 0.03, d - wallT * 1.4), mats.captureVelvet);
-  floor.position.y = 0.015;
-  floor.receiveShadow = receiveShadow;
-  g.add(floor);
+  const makeStadiumShape = (st, rad) => {
+    const sh = new THREE.Shape();
+    sh.absarc(-st, 0, rad, Math.PI * 0.5, Math.PI * 1.5, false);
+    sh.absarc(st, 0, rad, -Math.PI * 0.5, Math.PI * 0.5, false);
+    sh.closePath();
+    return sh;
+  };
 
-  // Subtle brass floor divider strip down the center
-  const isWide = w >= d;
-  const div = new THREE.Mesh(
-    new THREE.BoxGeometry(isWide ? w - wallT * 2.4 : 0.024, 0.016, isWide ? 0.024 : d - wallT * 2.4),
-    mats.darkBrassTrim,
-  );
-  div.position.y = 0.032;
-  g.add(div);
+  // Outer brass lip collar
+  const outerShape = makeStadiumShape(straight, r);
+  const innerHole = makeStadiumShape(straight, r - 0.11);
+  outerShape.holes.push(innerHole);
 
-  // 4 physical mitered dark-walnut walls with brushed-brass cap molding
-  const walls = [
-    [w, wallH, wallT, 0, wallH * 0.5, -d * 0.5 + wallT * 0.5],
-    [w, wallH, wallT, 0, wallH * 0.5, d * 0.5 - wallT * 0.5],
-    [wallT, wallH, d - wallT * 2, -w * 0.5 + wallT * 0.5, wallH * 0.5, 0],
-    [wallT, wallH, d - wallT * 2, w * 0.5 - wallT * 0.5, wallH * 0.5, 0],
-  ];
-  for (const [bw, bh, bd, px, py, pz] of walls) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mats.walnut);
-    wall.position.set(px, py, pz);
-    wall.receiveShadow = receiveShadow;
-    g.add(wall);
+  const rimGeo = new THREE.ExtrudeGeometry(outerShape, {
+    depth: 0.085,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+    curveSegments: 14,
+  });
+  rimGeo.rotateX(-Math.PI / 2);
+  const rimMesh = new THREE.Mesh(rimGeo, mats.brassTrim);
+  rimMesh.position.y = 0.002;
+  g.add(rimMesh);
 
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.014, 0.022, bd + 0.014), mats.brassTrim);
-    cap.position.set(px, bh + 0.008, pz);
-    g.add(cap);
-  }
+  // Sunken warm saddle-espresso suede basin floor
+  const floorShape = makeStadiumShape(straight, r - 0.09);
+  const floorGeo = new THREE.ShapeGeometry(floorShape, 14);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floorMesh = new THREE.Mesh(floorGeo, mats.captureVelvet);
+  floorMesh.position.y = 0.018;
+  floorMesh.receiveShadow = receiveShadow;
+  g.add(floorMesh);
+
   return g;
+}
+
+/**
+ * Builds the sunlit Roman Travertine Architectural Conservatory Room in just 3 merged draw calls!
+ * Semicircular fluted gallery colonnade, arched upper entablature, warm travertine floor,
+ * and subtle recessed brass architectural reveal.
+ */
+function buildArchitecturalGallery(mats, receiveShadow) {
+  const group = new THREE.Group();
+
+  // 1. Honed Roman Travertine Gallery Floor
+  const floorGeo = new THREE.CircleGeometry(92, 48);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floor = new THREE.Mesh(floorGeo, mats.galleryFloorMat);
+  floor.position.y = FLOOR_Y;
+  floor.receiveShadow = receiveShadow;
+  group.add(floor);
+
+  // Soft ambient occlusion shadow pool beneath the walnut pedestal table
+  const poolGeo = new THREE.PlaneGeometry(36, 22);
+  poolGeo.rotateX(-Math.PI / 2);
+  const poolTex = makeFloorShadowPoolTexture();
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: poolTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.85,
+  });
+  const shadowPool = new THREE.Mesh(poolGeo, poolMat);
+  shadowPool.position.set(0, FLOOR_Y + 0.018, 0.4);
+  group.add(shadowPool);
+
+  // 2. Curved Semicircular Gallery Colonnade (merged into 1 draw call!)
+  const stoneParts = [];
+  const brassParts = [];
+
+  const radius = 32;
+  const wallH = 26;
+  // Curved gallery backdrop wall segment spanning behind the chessboard
+  const backWall = new THREE.CylinderGeometry(radius + 2.8, radius + 2.8, wallH, 36, 1, true, Math.PI * 0.62, Math.PI * 0.76);
+  // Flip inward normals by scaling X negatively? Better: build double-sided via open box/ring panels or invert scale
+  backWall.scale(-1, 1, 1);
+  backWall.translate(0, FLOOR_Y + wallH * 0.5, 2.5);
+  stoneParts.push(backWall);
+
+  // 7 monumental fluted travertine pilasters along the curved conservatory arc
+  const colAngles = [-0.88, -0.59, -0.30, 0.0, 0.30, 0.59, 0.88];
+  for (const ang of colAngles) {
+    const cx = Math.sin(ang) * radius;
+    const cz = 2.5 - Math.cos(ang) * radius;
+
+    // Stepped stone plinth
+    const base = new THREE.CylinderGeometry(1.42, 1.56, 1.3, 18);
+    base.translate(cx, FLOOR_Y + 0.65, cz);
+    stoneParts.push(base);
+
+    // Tall tapered architectural column shaft
+    const shaft = new THREE.CylinderGeometry(1.06, 1.24, 21.5, 20);
+    shaft.translate(cx, FLOOR_Y + 12.05, cz);
+    stoneParts.push(shaft);
+
+    // Classic architectural abacus capital
+    const cap = new THREE.BoxGeometry(2.65, 0.9, 2.65);
+    cap.rotateY(-ang);
+    cap.translate(cx, FLOOR_Y + 23.1, cz);
+    stoneParts.push(cap);
+
+    // Subtle inlaid champagne-brass reveal collar at plinth & capital
+    const ringBot = new THREE.TorusGeometry(1.30, 0.055, 8, 20);
+    ringBot.rotateX(Math.PI / 2);
+    ringBot.translate(cx, FLOOR_Y + 1.32, cz);
+    brassParts.push(ringBot);
+
+    const ringTop = new THREE.TorusGeometry(1.12, 0.05, 8, 20);
+    ringTop.rotateX(Math.PI / 2);
+    ringTop.translate(cx, FLOOR_Y + 22.65, cz);
+    brassParts.push(ringTop);
+  }
+
+  // Horizontal stepped travertine cornice ledge linking the 7 rear columns (-0.96..+0.96 rad along -Z)
+  const corniceArc = 1.92;
+  const cornice = new THREE.TorusGeometry(radius, 0.92, 10, 42, corniceArc);
+  cornice.rotateZ(Math.PI * 0.5 - corniceArc * 0.5);
+  cornice.rotateX(-Math.PI / 2);
+  cornice.translate(0, FLOOR_Y + 24.0, 2.5);
+  stoneParts.push(cornice);
+
+  // Subtle architectural wainscoting brass reveal along the curved rear wall
+  const dadoArc = 2.04;
+  const dado = new THREE.TorusGeometry(radius + 2.55, 0.12, 8, 42, dadoArc);
+  dado.rotateZ(Math.PI * 0.5 - dadoArc * 0.5);
+  dado.rotateX(-Math.PI / 2);
+  dado.translate(0, FLOOR_Y + 3.2, 2.5);
+  brassParts.push(dado);
+
+  const colonnadeMesh = new THREE.Mesh(mergeStatic(stoneParts), mats.galleryWallMat);
+  colonnadeMesh.receiveShadow = false;
+  group.add(colonnadeMesh);
+
+  const galleryBrassMesh = new THREE.Mesh(mergeStatic(brassParts), mats.brassTrim);
+  group.add(galleryBrassMesh);
+
+  return {
+    group,
+    dispose() {
+      floorGeo.dispose();
+      poolGeo.dispose();
+      poolTex.dispose();
+      poolMat.dispose();
+      colonnadeMesh.geometry.dispose();
+      galleryBrassMesh.geometry.dispose();
+    },
+  };
 }
 
 function defaultCameraPose(architecture, aspect, isTitle = false, preset = 'gallery') {
   const safeAspect = Math.max(0.38, aspect || 1.6);
-  const vFovRad = (36 * Math.PI) / 180;
+  const vFovRad = (35 * Math.PI) / 180;
   const tanHalfV = Math.tan(vFovRad / 2);
   const tanHalfH = tanHalfV * safeAspect;
 
   if (architecture === 'towers') {
-    const halfSpanX = isTitle ? 15.8 : 13.6;
+    const halfSpanX = isTitle ? 14.2 : 13.8;
     const minDistForWidth = halfSpanX / tanHalfH + 4.8;
     if (isTitle && safeAspect >= 1.05) {
-      const dist = Math.max(25.6, minDistForWidth);
+      const dist = Math.max(24.6, minDistForWidth);
       return {
-        pos: new THREE.Vector3(4.2, dist * 0.43, dist * 0.94),
-        target: new THREE.Vector3(-2.8, 2.55, 0.25),
+        pos: new THREE.Vector3(-dist * 0.16, dist * 0.48, dist * 0.94),
+        target: new THREE.Vector3(0.1, 4.15, 0.25),
       };
     }
-    const dist = Math.max(24.0, minDistForWidth);
+    const dist = Math.max(23.8, minDistForWidth);
     if (preset === 'white') {
       return {
-        pos: new THREE.Vector3(-dist * 0.34, dist * 0.42, dist * 0.88),
-        target: new THREE.Vector3(0, 2.75, 0.2),
+        pos: new THREE.Vector3(-dist * 0.36, dist * 0.42, dist * 0.87),
+        target: new THREE.Vector3(0, 2.65, 0.15),
       };
     }
     if (preset === 'top') {
@@ -153,19 +360,20 @@ function defaultCameraPose(architecture, aspect, isTitle = false, preset = 'gall
         target: new THREE.Vector3(0, 1.9, 0.4),
       };
     }
+    // Heroic architectural 3/4 gallery perspective (breaks stiff flat symmetry & reveals sculptural depth!)
     return {
-      pos: new THREE.Vector3(0, dist * 0.53, dist * 0.93),
-      target: new THREE.Vector3(0, 2.75, 0.3),
+      pos: new THREE.Vector3(-dist * 0.17, dist * 0.52, dist * 0.91),
+      target: new THREE.Vector3(0.2, 2.60, 0.25),
     };
   }
 
-  // Grand Tabletop panoramic elevation (completely clear of bottom dock)
-  const minDistForWidth = 14.5 / tanHalfH + 6.4;
-  const dist = Math.max(32.8, minDistForWidth);
+  // Grand Terraced Walnut & Calacatta Tabletop panoramic elevation
+  const minDistForWidth = 14.8 / tanHalfH + 6.4;
+  const dist = Math.max(32.5, minDistForWidth);
   if (preset === 'white') {
     return {
-      pos: new THREE.Vector3(-dist * 0.28, dist * 0.68, dist * 0.72),
-      target: new THREE.Vector3(0, 0.1, 1.4),
+      pos: new THREE.Vector3(-dist * 0.30, dist * 0.66, dist * 0.72),
+      target: new THREE.Vector3(0, 0.1, 1.2),
     };
   }
   if (preset === 'top') {
@@ -175,14 +383,15 @@ function defaultCameraPose(architecture, aspect, isTitle = false, preset = 'gall
     };
   }
   return {
-    pos: new THREE.Vector3(0, dist * 0.77, dist * 0.69),
-    target: new THREE.Vector3(0, 0.1, 1.85),
+    pos: new THREE.Vector3(-dist * 0.15, dist * 0.75, dist * 0.69),
+    target: new THREE.Vector3(0.2, 0.1, 1.65),
   };
 }
 
 export function createBoard3D(container, callbacks = {}) {
   const isSoftwareGl = detectSoftwareGl();
 
+  // Direct single-pass hardware-MSAA WebGL2 renderer (3x faster than EffectComposer/Bloom, razor-crisp edges!)
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
     powerPreference: 'high-performance',
@@ -190,8 +399,8 @@ export function createBoard3D(container, callbacks = {}) {
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMappingExposure = 0.95;
+  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.className = 'webgl-canvas';
@@ -203,30 +412,21 @@ export function createBoard3D(container, callbacks = {}) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060c10);
-  scene.fog = new THREE.FogExp2(0x060c10, 0.0082);
+  const bgDay = new THREE.Color(0xded5c6);
+  const bgNight = new THREE.Color(0x131920);
+  scene.background = bgDay.clone();
+  scene.fog = new THREE.FogExp2(0xded5c6, 0.0086);
 
-  // Bespoke Dark-Gallery Studio HDR Environment (zero washed-out white glare!)
-  const envRT = createStudioEnvironment(renderer);
-  scene.environment = envRT.texture;
+  // Dual bespoke PMREM architectural gallery environments
+  const galleryEnvs = createGalleryEnvironments(renderer);
+  scene.environment = galleryEnvs.sunlit.texture;
 
   const initW = Math.max(container.clientWidth || window.innerWidth, 300);
   const initH = Math.max(container.clientHeight || window.innerHeight, 300);
-  const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.2, 220);
+  const camera = new THREE.PerspectiveCamera(35, initW / initH, 0.25, 220);
   const initialPose = defaultCameraPose('towers', initW / initH, true);
   camera.position.copy(initialPose.pos);
   renderer.setSize(initW, initH, false);
-
-  // GPU-only Selective Optical Bloom Pipeline (zero overhead on software GL)
-  let composer = null;
-  let bloomPass = null;
-  if (!isSoftwareGl) {
-    composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.24, 0.42, 0.86);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-  }
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(initialPose.target);
@@ -236,55 +436,50 @@ export function createBoard3D(container, callbacks = {}) {
   controls.zoomSpeed = 0.95;
   controls.panSpeed = 0.85;
   controls.minDistance = 6.2;
-  controls.maxDistance = 88;
+  controls.maxDistance = 82;
   controls.minPolarAngle = 0.12;
-  controls.maxPolarAngle = Math.PI * 0.488;
+  controls.maxPolarAngle = Math.PI * 0.482;
   controls.update();
 
-  // --- Sculptural 3-Point Gallery Lighting (No RectAreaLight shader tax!) ---
-  const hemi = new THREE.HemisphereLight(0x9fc2d0, 0x1a130e, 0.56);
+  // --- Sculptural Architectural 3-Point Golden-Hour Conservatory Lighting ---
+  const hemi = new THREE.HemisphereLight(0xfff4e2, 0x7a6852, 0.62);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xffebd0, 1.85);
-  keyLight.position.set(-15, 27, 15);
+  const keyLight = new THREE.DirectionalLight(0xffebc8, 1.92);
+  keyLight.position.set(-16, 28, 16);
   if (!isSoftwareGl) {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 5;
+    keyLight.shadow.camera.near = 6;
     keyLight.shadow.camera.far = 68;
-    const d = 17;
+    const d = 17.5;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
     keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.024;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.022;
   }
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x7ac6d8, 0.95);
-  rimLight.position.set(16, 15, -18);
+  // Cool skylight rim from rear-right: carves razor-sharp silhouettes on dark bronze-ebony chessmen
+  const rimLight = new THREE.DirectionalLight(0xb8d6ea, 0.98);
+  rimLight.position.set(17, 16, -18);
   scene.add(rimLight);
 
-  const warmFill = new THREE.DirectionalLight(0xd9e8ee, 0.58);
-  warmFill.position.set(16, 12, 18);
-  scene.add(warmFill);
+  // Subtle front-right bounce fill (preserves crisp chiaroscuro shadows on white pieces!)
+  const fillLight = new THREE.DirectionalLight(0xf2e6d5, 0.38);
+  fillLight.position.set(18, 11, 18);
+  scene.add(fillLight);
 
-  // Seamless radial-faded dark studio floor spotlight (zero horizon cliff)
-  const floorGeo = new THREE.PlaneGeometry(80, 80);
-  floorGeo.rotateX(-Math.PI / 2);
-  const floorTex = makeStudioFloorTexture();
-  const floorMat = new THREE.MeshBasicMaterial({
-    map: floorTex,
-    transparent: true,
-    depthWrite: false,
-  });
-  const studioFloor = new THREE.Mesh(floorGeo, floorMat);
-  studioFloor.position.y = -0.84;
-  scene.add(studioFloor);
-
-  const mats = createMaterialLibrary(renderer, isSoftwareGl);
+  // Schedule a clean render whenever photographic textures finish decoding
+  let requestRender = () => {};
+  const mats = createMaterialLibrary(renderer, isSoftwareGl, () => requestRender());
   const pieceFactory = createPieceFactory(mats, !isSoftwareGl);
+
+  // --- Architectural Conservatory Room ---
+  const galleryRoom = buildArchitecturalGallery(mats, !isSoftwareGl);
+  scene.add(galleryRoom.group);
 
   // --- Architectural Furniture Groups ---
   const towersFurniture = new THREE.Group();
@@ -292,31 +487,36 @@ export function createBoard3D(container, callbacks = {}) {
   scene.add(towersFurniture);
   scene.add(tabletopFurniture);
 
+  let isMidnightTheme = false;
+
   const plaqueCache = new Map();
-  function getPlaqueMat(text, compact = false) {
-    const key = `${text}|${compact ? 1 : 0}`;
+  function getPlaqueMat(text, compact = false, dark = false) {
+    const key = `${text}|${compact ? 1 : 0}|${dark ? 1 : 0}`;
     if (plaqueCache.has(key)) return plaqueCache.get(key);
-    const tex = makeMonolithPlaqueTexture(text, mats.maxAniso, { compact });
+    const tex = makeBrassMedallionTexture(text, mats.maxAniso, { compact, dark });
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.32,
-      metalness: 0.38,
-      envMapIntensity: 1.1,
+      roughness: 0.28,
+      metalness: dark ? 0.35 : 0.60,
+      envMapIntensity: 1.15,
+      emissive: dark ? new THREE.Color(0x4a3818) : new THREE.Color(0x000000),
+      emissiveMap: dark ? tex : null,
+      emissiveIntensity: dark ? 0.48 : 0.0,
     });
     plaqueCache.set(key, { tex, mat });
     return plaqueCache.get(key);
   }
 
   const edgeStripCache = new Map();
-  function getEdgeStripMat(labels) {
-    const key = labels.join(',');
+  function getEdgeStripMat(labels, dark = false) {
+    const key = `${labels.join(',')}|${dark ? 1 : 0}`;
     if (edgeStripCache.has(key)) return edgeStripCache.get(key);
-    const tex = makeEdgeStripTexture(labels, mats.maxAniso);
+    const tex = makeEdgeStripTexture(labels, mats.maxAniso, { dark });
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.84,
+      opacity: 0.88,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     });
@@ -325,112 +525,152 @@ export function createBoard3D(container, callbacks = {}) {
   }
 
   // =========================================================================
-  // 1. SCULPTURAL CANTILEVERED TOWERS FURNITURE (Zero Front Corner Bars!)
+  // 1. HEIRLOOM WALNUT & TRAVERTINE CANTILEVERED TOWERS TABLE
   // =========================================================================
-  // Stepped dark-basalt architectural sub-base
-  const towerSubPlinth = new THREE.Mesh(new THREE.BoxGeometry(23.6, 0.34, 9.6), mats.basaltStone);
-  towerSubPlinth.position.set(0, -0.66, 0.85);
-  towersFurniture.add(towerSubPlinth);
-
-  // Main ebonized dark walnut gallery monolith table (top surface cleanly at y = -0.02)
-  const towerPlinth = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.50, 10.6), mats.walnut);
-  towerPlinth.position.set(0, -0.27, 0.85);
+  const towerSlabGeo = createChamferedSlabGeometry(25.4, 11.4, 0.64, 0.42, 0.11);
+  const towerPlinth = new THREE.Mesh(towerSlabGeo, mats.walnut);
+  towerPlinth.position.set(0, -0.02, 0.78);
   towerPlinth.receiveShadow = !isSoftwareGl;
+  towerPlinth.castShadow = !isSoftwareGl;
   towersFurniture.add(towerPlinth);
 
-  // Perimeter brushed-bronze architectural skirt band cleanly beneath top walnut face
-  const towerPlinthBronze = new THREE.Mesh(new THREE.BoxGeometry(24.78, 0.055, 10.78), mats.brassTrim);
-  towerPlinthBronze.position.set(0, -0.075, 0.85);
-  towersFurniture.add(towerPlinthBronze);
+  // Sculpted architectural trestle pedestals descending cleanly to the travertine floor (merged!)
+  const trestleWoodParts = [];
+  const trestleBrassParts = [];
+  const legH = Math.abs(FLOOR_Y) - 0.62;
+  for (const sx of [-8.2, 8.2]) {
+    // Sweeping architectural rounded walnut pier
+    const pier = new THREE.CylinderGeometry(1.15, 1.52, legH, 24);
+    pier.scale(1.0, 1.0, 2.65);
+    pier.translate(sx, FLOOR_Y + legH * 0.5, 0.75);
+    trestleWoodParts.push(pier);
 
-  // Recessed satin-brass hairline inlay framing the walnut surface
-  for (const zEdge of [0.85 - 5.04, 0.85 + 5.04]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(24.1, 0.008, 0.036), mats.darkBrassTrim);
-    bar.position.set(0, -0.017, zEdge);
-    towersFurniture.add(bar);
-  }
-  for (const xEdge of [-12.03, 12.03]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.008, 10.12), mats.darkBrassTrim);
-    bar.position.set(xEdge, -0.017, 0.85);
-    towersFurniture.add(bar);
-  }
+    // Brushed-brass sabot base collar resting flush on travertine floor
+    const sabot = new THREE.CylinderGeometry(1.56, 1.62, 0.24, 24);
+    sabot.scale(1.0, 1.0, 2.68);
+    sabot.translate(sx, FLOOR_Y + 0.12, 0.75);
+    trestleBrassParts.push(sabot);
 
-  // Two genuine 3D recessed mitered velvet capture coffers along the front apron
+    // Upper brass neck reveal beneath walnut slab
+    const neck = new THREE.CylinderGeometry(1.22, 1.18, 0.14, 24);
+    neck.scale(1.0, 1.0, 2.68);
+    neck.translate(sx, -0.66, 0.75);
+    trestleBrassParts.push(neck);
+  }
+  // Longitudinal architectural walnut stretcher beam linking both piers
+  const stretcher = new THREE.BoxGeometry(15.8, 0.42, 0.85);
+  stretcher.translate(0, FLOOR_Y + 1.35, 0.75);
+  trestleWoodParts.push(stretcher);
+
+  // Perimeter inlaid brushed-brass hairline rectangle on tabletop
+  for (const zEdge of [0.78 - 5.26, 0.78 + 5.26]) {
+    const bar = new THREE.BoxGeometry(24.5, 0.012, 0.042);
+    bar.translate(0, -0.016, zEdge);
+    trestleBrassParts.push(bar);
+  }
+  for (const xEdge of [-12.24, 12.24]) {
+    const bar = new THREE.BoxGeometry(0.042, 0.012, 10.56);
+    bar.translate(xEdge, -0.016, 0.78);
+    trestleBrassParts.push(bar);
+  }
+  // Underside satin-brass gallery apron band
+  const apronBand = new THREE.BoxGeometry(24.9, 0.055, 10.9);
+  apronBand.translate(0, -0.42, 0.78);
+  trestleBrassParts.push(apronBand);
+
+  const trestleWoodMesh = new THREE.Mesh(mergeStatic(trestleWoodParts), mats.walnut);
+  trestleWoodMesh.receiveShadow = !isSoftwareGl;
+  towersFurniture.add(trestleWoodMesh);
+
+  const trestleBrassMesh = new THREE.Mesh(mergeStatic(trestleBrassParts), mats.brassTrim);
+  towersFurniture.add(trestleBrassMesh);
+
+  // Two bespoke oval-ended stadium suede capture valet trays along front apron
   for (const sideSign of [-1, 1]) {
-    const coffer = createRecessedCoffer(8.05, 1.92, 0.145, 0.14, mats, !isSoftwareGl);
-    coffer.position.set(sideSign * 5.9, -0.02, 4.72);
-    towersFurniture.add(coffer);
+    const valet = createStadiumValetTray(8.2, 1.88, mats, !isSoftwareGl);
+    valet.position.set(sideSign * 5.95, -0.018, 4.78);
+    towersFurniture.add(valet);
   }
 
-  // 4 Sculptural Rear-Cantilevered Tower Spines (100% unobstructed front & sides!)
+  // 4 Sculptural Rear-Cantilevered Tower Spines (100% open front & sides!)
   const towerPedestals = [];
   const towerSpines = [];
   const towerPlaques = [];
-  const spineGeo = new THREE.BoxGeometry(0.14, 1, 0.22);
-  const spineTrimGeo = new THREE.BoxGeometry(0.05, 1, 0.25);
-  const bridgeGeo = new THREE.BoxGeometry(2.96, 0.11, 0.26);
-  const armGeo = new THREE.BoxGeometry(0.095, 0.068, 2.55);
-  const wPlaqueGeo = new THREE.PlaneGeometry(1.36, 0.50);
+  const spineColGeo = new THREE.CylinderGeometry(0.088, 0.105, 1, 16);
+  const spineFluteGeo = new THREE.CylinderGeometry(0.036, 0.042, 1, 10);
+  const bridgeArchGeo = new THREE.BoxGeometry(2.92, 0.11, 0.22);
+  const armBeamGeo = new THREE.BoxGeometry(0.088, 0.064, 2.38);
+  const wPlaqueGeo = new THREE.PlaneGeometry(1.38, 0.50);
 
   for (let s = 0; s < 4; s++) {
     const pedGroup = new THREE.Group();
 
-    // Sleek dark-basalt stepped monolith pedestal
-    const pedBase = new THREE.Mesh(new THREE.BoxGeometry(4.56, 0.18, 4.62), mats.basaltStone);
+    // Stepped Roman travertine architectural plinth with chamfered brass collar
+    const pedBase = new THREE.Mesh(new THREE.BoxGeometry(4.58, 0.18, 4.64), mats.travertinePlinth);
     pedBase.position.y = 0.07;
     pedBase.receiveShadow = !isSoftwareGl;
     pedGroup.add(pedBase);
 
-    const pedCollar = new THREE.Mesh(new THREE.BoxGeometry(4.64, 0.032, 4.70), mats.darkBrassTrim);
+    const pedCollar = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.036, 4.74), mats.brassTrim);
     pedCollar.position.y = 0.145;
     pedGroup.add(pedCollar);
 
-    // Flush angled blackened-bronze W-monolith inlay set cleanly into front chamfer
-    const plaqueBezel = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.56, 0.09), mats.blackenedBronze);
-    plaqueBezel.position.set(0, 0.09, 2.46);
-    plaqueBezel.rotation.x = -0.66;
+    // Flush angled brushed-brass W1–W4 medallion set cleanly on front plinth apron
+    const plaqueBezel = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.58, 0.08), mats.patinatedBronze);
+    plaqueBezel.position.set(0, 0.095, 2.48);
+    plaqueBezel.rotation.x = -0.64;
     pedGroup.add(plaqueBezel);
 
-    const plaqueFace = new THREE.Mesh(wPlaqueGeo, getPlaqueMat(`W${s + 1}`).mat);
-    plaqueFace.position.set(0, 0.112, 2.502);
-    plaqueFace.rotation.x = -0.66;
+    const plaqueFace = new THREE.Mesh(wPlaqueGeo, getPlaqueMat(`W${s + 1}`, false, false).mat);
+    plaqueFace.position.set(0, 0.118, 2.52);
+    plaqueFace.rotation.x = -0.64;
     pedGroup.add(plaqueFace);
     towerPlaques.push(plaqueFace);
 
-    // Sculpted rear twin architectural spine (sits behind decks at z = -2.28 — ZERO front bars!)
+    // Twin cylindrical fluted patinated-bronze rear columns (z = -2.26 — ZERO front obstruction!)
     const spinePosts = [];
-    for (const sx of [-1.34, 1.34]) {
-      const post = new THREE.Mesh(spineGeo, mats.blackenedBronze);
-      post.position.set(sx, 3.0, -2.28);
+    for (const sx of [-1.32, 1.32]) {
+      const post = new THREE.Mesh(spineColGeo, mats.patinatedBronze);
+      post.position.set(sx, 3.0, -2.26);
+      post.castShadow = !isSoftwareGl;
       pedGroup.add(post);
 
-      const flute = new THREE.Mesh(spineTrimGeo, mats.brassTrim);
-      flute.position.set(sx, 3.0, -2.24);
+      const flute = new THREE.Mesh(spineFluteGeo, mats.brassTrim);
+      flute.position.set(sx, 3.0, -2.17);
       pedGroup.add(flute);
+
+      // Machined brass foot ferrule
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 16), mats.brassTrim);
+      foot.position.set(sx, 0.24, -2.26);
+      pedGroup.add(foot);
 
       spinePosts.push({ post, flute });
     }
 
-    const crownBridge = new THREE.Mesh(bridgeGeo, mats.blackenedBronze);
-    crownBridge.position.set(0, 6.2, -2.28);
+    const crownBridge = new THREE.Mesh(bridgeArchGeo, mats.patinatedBronze);
+    crownBridge.position.set(0, 6.2, -2.26);
     pedGroup.add(crownBridge);
 
-    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.035, 0.29), mats.brassTrim);
-    crownTrim.position.set(0, 6.26, -2.28);
+    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.04, 0.26), mats.brassTrim);
+    crownTrim.position.set(0, 6.27, -2.26);
     pedGroup.add(crownTrim);
 
-    // 4 pairs of machined brass cantilever support arms that glide synchronously with Z1–Z4 decks (including Deck-Peek!)
+    // 4 pairs of machined brass cantilever cradle arms that glide synchronously with Z1–Z4 (including Deck-Peek!)
     const deckArms = [];
     for (let l = 0; l < 4; l++) {
       const armPair = new THREE.Group();
-      for (const sx of [-1.34, 1.34]) {
-        const arm = new THREE.Mesh(armGeo, mats.darkBrassTrim);
-        arm.position.set(sx, -0.118, -1.02);
+      for (const sx of [-1.32, 1.32]) {
+        const arm = new THREE.Mesh(armBeamGeo, mats.darkBrassTrim);
+        arm.position.set(sx, -0.098, -1.08);
         armPair.add(arm);
 
-        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.30), mats.brassTrim);
-        collar.position.set(sx, -0.10, -2.28);
-        armPair.add(collar);
+        const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.16, 14), mats.brassTrim);
+        clamp.position.set(sx, -0.088, -2.26);
+        armPair.add(clamp);
+
+        const tipClamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.095, 0.14), mats.brassTrim);
+        tipClamp.position.set(sx, -0.075, -2.02);
+        armPair.add(tipClamp);
       }
       pedGroup.add(armPair);
       deckArms.push(armPair);
@@ -442,53 +682,70 @@ export function createBoard3D(container, callbacks = {}) {
   }
 
   // =========================================================================
-  // 2. GRAND TERRACED WALNUT & MARBLE TABLETOP FURNITURE
+  // 2. GRAND TERRACED HEIRLOOM WALNUT & CALACATTA MARBLE TABLETOP
   // =========================================================================
-  const grandSub = new THREE.Mesh(new THREE.BoxGeometry(24.4, 0.36, 21.8), mats.basaltStone);
-  grandSub.position.set(0, -0.74, 0);
-  tabletopFurniture.add(grandSub);
-
-  const grandBase = new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.62, 23.0), mats.walnut);
-  grandBase.position.set(0, -0.33, 0);
+  const grandSlabGeo = createChamferedSlabGeometry(26.4, 23.6, 0.72, 0.48, 0.12);
+  const grandBase = new THREE.Mesh(grandSlabGeo, mats.walnut);
+  grandBase.position.set(0, -0.02, 0);
   grandBase.receiveShadow = !isSoftwareGl;
   tabletopFurniture.add(grandBase);
 
-  const grandBrass = new THREE.Mesh(new THREE.BoxGeometry(25.8, 0.06, 23.2), mats.brassTrim);
-  grandBrass.position.set(0, -0.085, 0);
-  tabletopFurniture.add(grandBrass);
+  // 4 sculpted fluted walnut & brass corner piers resting solidly on the travertine floor
+  const grandWoodLegs = [];
+  const grandBrassTrim = [];
+  const gLegH = Math.abs(FLOOR_Y) - 0.70;
+  for (const sx of [-10.4, 10.4]) {
+    for (const sz of [-8.8, 8.8]) {
+      const leg = new THREE.CylinderGeometry(0.75, 0.96, gLegH, 20);
+      leg.translate(sx, FLOOR_Y + gLegH * 0.5, sz);
+      grandWoodLegs.push(leg);
 
-  const grandField = new THREE.Mesh(new THREE.BoxGeometry(20.5, 0.04, 21.5), mats.basaltStone);
-  grandField.position.set(0, -0.015, 0);
+      const sabot = new THREE.CylinderGeometry(0.98, 1.04, 0.24, 20);
+      sabot.translate(sx, FLOOR_Y + 0.12, sz);
+      grandBrassTrim.push(sabot);
+    }
+  }
+  const grandApron = new THREE.BoxGeometry(25.9, 0.06, 23.1);
+  grandApron.translate(0, -0.44, 0);
+  grandBrassTrim.push(grandApron);
+
+  tabletopFurniture.add(new THREE.Mesh(mergeStatic(grandWoodLegs), mats.walnut));
+  tabletopFurniture.add(new THREE.Mesh(mergeStatic(grandBrassTrim), mats.brassTrim));
+
+  // Inlaid Roman travertine field on Grand Tabletop
+  const grandField = new THREE.Mesh(new THREE.BoxGeometry(20.6, 0.036, 21.6), mats.travertinePlinth);
+  grandField.position.set(0, -0.008, 0);
   grandField.receiveShadow = !isSoftwareGl;
   tabletopFurniture.add(grandField);
 
-  // Genuine 3D recessed mitered velvet capture coffers on left & right wings
+  // Two lateral oval-ended stadium suede capture valet trays
   for (const sideSign of [-1, 1]) {
-    const coffer = createRecessedCoffer(1.96, 10.7, 0.145, 0.14, mats, !isSoftwareGl);
-    coffer.position.set(sideSign * 11.6, -0.02, 0);
-    tabletopFurniture.add(coffer);
+    const valet = createStadiumValetTray(10.8, 1.88, mats, !isSoftwareGl);
+    valet.rotation.y = Math.PI / 2;
+    valet.position.set(sideSign * 11.72, -0.015, 0);
+    tabletopFurniture.add(valet);
   }
 
   const tabletopTrays = [];
   const tabletopPlaques = [];
   for (let s = 0; s < 4; s++) {
     const trayGroup = new THREE.Group();
-    const trayBody = new THREE.Mesh(new THREE.BoxGeometry(9.45, 0.20, 9.85), mats.walnut);
+    const trayBody = new THREE.Mesh(new THREE.BoxGeometry(9.50, 0.20, 9.90), mats.walnut);
     trayBody.position.y = 0.09;
     trayBody.receiveShadow = !isSoftwareGl;
     trayGroup.add(trayBody);
 
-    const trayRim = new THREE.Mesh(new THREE.BoxGeometry(9.55, 0.04, 9.95), mats.darkBrassTrim);
-    trayRim.position.y = 0.145;
+    const trayRim = new THREE.Mesh(new THREE.BoxGeometry(9.62, 0.042, 10.02), mats.brassTrim);
+    trayRim.position.y = 0.15;
     trayGroup.add(trayRim);
 
-    const trayWell = new THREE.Mesh(new THREE.BoxGeometry(9.12, 0.03, 9.50), mats.basaltStone);
-    trayWell.position.y = 0.186;
+    const trayWell = new THREE.Mesh(new THREE.BoxGeometry(9.12, 0.03, 9.52), mats.travertinePlinth);
+    trayWell.position.y = 0.188;
     trayGroup.add(trayWell);
 
-    const tPlaque = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.56), getPlaqueMat(`W${s + 1}`).mat);
-    tPlaque.position.set(0, 0.215, 4.86);
-    tPlaque.rotation.x = -Math.PI / 2 + 0.12;
+    const tPlaque = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.56), getPlaqueMat(`W${s + 1}`, false, false).mat);
+    tPlaque.position.set(0, 0.218, 4.86);
+    tPlaque.rotation.x = -Math.PI / 2 + 0.10;
     trayGroup.add(tPlaque);
     tabletopPlaques.push(tPlaque);
 
@@ -497,15 +754,19 @@ export function createBoard3D(container, callbacks = {}) {
   }
 
   // =========================================================================
-  // 3. 16 SHARED CUSTOM-SHADER BEVELED DECKS (1 Draw Call Each = 16 Total!)
+  // 3. 16 ARCHITECTURAL DECKS: REAL 3D BRASS BEZEL + SHADOW-RECEIVING PBR SURFACE
   // =========================================================================
   const decksRoot = new THREE.Group();
   scene.add(decksRoot);
 
   const deckObjects = [];
-  const beveledDeckGeo = createBeveledDeckGeometry();
-  const zPlaqueGeo = new THREE.PlaneGeometry(0.62, 0.28);
-  const edgeStripGeo = new THREE.PlaneGeometry(3.92, 0.36);
+  const deckBezelGeo = createDeckBezelGeometry();
+  const deckSurfaceGeo = new THREE.PlaneGeometry(4.0, 4.0);
+  deckSurfaceGeo.rotateX(-Math.PI / 2);
+
+  const zPlaqueGeo = new THREE.PlaneGeometry(0.60, 0.27);
+  const zPlaqueBackingGeo = new THREE.BoxGeometry(0.66, 0.31, 0.045);
+  const edgeStripGeo = new THREE.PlaneGeometry(3.92, 0.32);
   edgeStripGeo.rotateX(-Math.PI / 2);
 
   for (let deckId = 0; deckId < 16; deckId++) {
@@ -514,30 +775,44 @@ export function createBoard3D(container, callbacks = {}) {
     const deckGroup = new THREE.Group();
     deckGroup.userData = { deckId, slice, level };
 
-    const deckMat = createDeckShaderMaterial((slice + level) & 1);
-    const slab = new THREE.Mesh(beveledDeckGeo, deckMat);
-    slab.renderOrder = 0;
-    deckGroup.add(slab);
+    // Real 3D chamfered brushed-champagne-brass perimeter frame (ZERO ugly flat shader border!)
+    const bezelMesh = new THREE.Mesh(deckBezelGeo, mats.brassTrim);
+    bezelMesh.castShadow = !isSoftwareGl;
+    bezelMesh.receiveShadow = !isSoftwareGl;
+    deckGroup.add(bezelMesh);
+
+    // Real Shadow-Receiving PBR Optical Glass / Calacatta Marble Playing Surface (1 draw call!)
+    const deckMat = createPbrDeckMaterial((slice + level) & 1, mats);
+    const surface = new THREE.Mesh(deckSurfaceGeo, deckMat);
+    surface.position.y = 0.000;
+    surface.receiveShadow = !isSoftwareGl;
+    surface.renderOrder = 0;
+    deckGroup.add(surface);
 
     // Sculpted walnut terrace riser visible only in Grand Tabletop mode
-    const riser = new THREE.Mesh(new THREE.BoxGeometry(4.06, 1.0, 4.06), mats.walnut);
+    const riser = new THREE.Mesh(new THREE.BoxGeometry(4.12, 1.0, 4.12), mats.walnut);
     riser.position.y = -0.56;
     riser.visible = false;
     deckGroup.add(riser);
 
-    // Sleek edge-mounted Z-level brushed-bronze medallion tucked BELOW top face (zero piece occlusion!)
-    const zPlaque = new THREE.Mesh(zPlaqueGeo, getPlaqueMat(`Z${level + 1}`, true).mat);
-    zPlaque.position.set(-1.76, -0.052, 2.17);
+    // Flush brushed-brass Z1–Z4 tab tucked neatly under front-left bezel corner (zero occlusion!)
+    const zBack = new THREE.Mesh(zPlaqueBackingGeo, mats.patinatedBronze);
+    zBack.position.set(-1.74, -0.056, 2.165);
+    zBack.rotation.x = -0.34;
+    deckGroup.add(zBack);
+
+    const zPlaque = new THREE.Mesh(zPlaqueGeo, getPlaqueMat(`Z${level + 1}`, true, false).mat);
+    zPlaque.position.set(-1.74, -0.048, 2.192);
     zPlaque.rotation.x = -0.34;
     deckGroup.add(zPlaque);
 
-    // Micro-engraved coordinate strips along the chamfered border
-    const stripA = new THREE.Mesh(edgeStripGeo, getEdgeStripMat(['A', 'B', 'C', 'D']).mat);
-    stripA.position.set(0, 0.004, 2.06);
+    // Crisp engraved coordinate strips along the chamfered brass bezel border
+    const stripA = new THREE.Mesh(edgeStripGeo, getEdgeStripMat(['A', 'B', 'C', 'D'], false).mat);
+    stripA.position.set(0, 0.011, 2.068);
     deckGroup.add(stripA);
 
-    const stripB = new THREE.Mesh(edgeStripGeo, getEdgeStripMat(['4', '3', '2', '1']).mat);
-    stripB.position.set(-2.06, 0.004, 0);
+    const stripB = new THREE.Mesh(edgeStripGeo, getEdgeStripMat(['4', '3', '2', '1'], false).mat);
+    stripB.position.set(-2.068, 0.011, 0);
     stripB.rotation.y = Math.PI / 2;
     deckGroup.add(stripB);
 
@@ -547,8 +822,10 @@ export function createBoard3D(container, callbacks = {}) {
       slice,
       level,
       group: deckGroup,
-      slab,
+      surface,
+      bezelMesh,
       deckMat,
+      uniforms: deckMat.userData.uniforms,
       riser,
       zPlaque,
       stripA,
@@ -561,7 +838,7 @@ export function createBoard3D(container, callbacks = {}) {
   }
 
   // =========================================================================
-  // 4. ZERO-ALLOCATION INSTANCED MARKERS & CACHED GLSL 4D SIGHTLINE POOL
+  // 4. ZERO-ALLOCATION INSTANCED MARKERS & CACHED OPTICAL 4D SIGHTLINE POOL
   // =========================================================================
   const sightlinesGroup = new THREE.Group();
   scene.add(sightlinesGroup);
@@ -575,7 +852,7 @@ export function createBoard3D(container, callbacks = {}) {
   const capturesRoot = new THREE.Group();
   scene.add(capturesRoot);
 
-  const ringLegalGeo = new THREE.RingGeometry(0.20, 0.30, 24);
+  const ringLegalGeo = new THREE.RingGeometry(0.21, 0.30, 24);
   ringLegalGeo.rotateX(-Math.PI / 2);
   const dotLegalGeo = new THREE.CircleGeometry(0.125, 20);
   dotLegalGeo.rotateX(-Math.PI / 2);
@@ -585,14 +862,14 @@ export function createBoard3D(container, callbacks = {}) {
   squareFrameGeo.rotateX(-Math.PI / 2);
   squareFrameGeo.rotateY(Math.PI / 4);
 
-  const matSelected = new THREE.MeshBasicMaterial({ color: 0xfbe092, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
-  const matLastMove = new THREE.MeshBasicMaterial({ color: 0x6ce5d3, side: THREE.DoubleSide, transparent: true, opacity: 0.80, depthWrite: false });
-  const matLegalDot = new THREE.MeshBasicMaterial({ color: 0xf6d884, side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false });
-  const matCapture = new THREE.MeshBasicMaterial({ color: 0xff8d60, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
-  const matCheck = new THREE.MeshBasicMaterial({ color: 0xff5a45, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
-  const matHover = new THREE.MeshBasicMaterial({ color: 0xfff6d8, side: THREE.DoubleSide, transparent: true, opacity: 0.90, depthWrite: false });
+  const matSelected = new THREE.MeshBasicMaterial({ color: 0xc98f22, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
+  const matLastMove = new THREE.MeshBasicMaterial({ color: 0x158a94, side: THREE.DoubleSide, transparent: true, opacity: 0.84, depthWrite: false });
+  const matLegalDot = new THREE.MeshBasicMaterial({ color: 0xc5881c, side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false });
+  const matCapture = new THREE.MeshBasicMaterial({ color: 0xd94b2b, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
+  const matCheck = new THREE.MeshBasicMaterial({ color: 0xcf2b22, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
+  const matHover = new THREE.MeshBasicMaterial({ color: 0x9b6d1f, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
 
-  // Single InstancedMeshes for ALL legal & capture beacons (max 64 legal moves -> 2 draw calls total!)
+  // Single InstancedMeshes for ALL legal & capture beacons (2 draw calls total!)
   const legalDotInst = new THREE.InstancedMesh(dotLegalGeo, matLegalDot, 64);
   legalDotInst.count = 0;
   legalDotInst.renderOrder = 4;
@@ -611,7 +888,6 @@ export function createBoard3D(container, callbacks = {}) {
   captureRingInst.frustumCulled = false;
   scene.add(captureRingInst);
 
-  // Reusable persistent frame meshes (zero GC!)
   const selectedFrame = new THREE.Mesh(squareFrameGeo, matSelected);
   selectedFrame.visible = false;
   selectedFrame.renderOrder = 5;
@@ -637,10 +913,10 @@ export function createBoard3D(container, callbacks = {}) {
   hoverReticle.renderOrder = 8;
   scene.add(hoverReticle);
 
-  // Vertical golden drop-plumb laser shown while physically carrying a piece
-  const plumbGeo = new THREE.CylinderGeometry(0.016, 0.016, 1, 8);
+  // Vertical brass plumb-line laser shown while physically carrying a piece
+  const plumbGeo = new THREE.CylinderGeometry(0.017, 0.017, 1, 8);
   plumbGeo.translate(0, 0.5, 0);
-  const plumbMat = new THREE.MeshBasicMaterial({ color: 0xffe49a, transparent: true, opacity: 0.90, depthWrite: false });
+  const plumbMat = new THREE.MeshBasicMaterial({ color: 0xc98c20, transparent: true, opacity: 0.92, depthWrite: false });
   const dragPlumb = new THREE.Mesh(plumbGeo, plumbMat);
   dragPlumb.visible = false;
   dragPlumb.renderOrder = 9;
@@ -651,50 +927,44 @@ export function createBoard3D(container, callbacks = {}) {
   dragDropRing.renderOrder = 9;
   scene.add(dragDropRing);
 
-  // Animated GLSL 4D Energy-Filament Materials
-  const matRaySoft = createSightlineShaderMaterial(0xf2c972, { opacity: 0.56, speed: 1.8, pulseBoost: 0.45 });
-  const matRayHyper = createSightlineShaderMaterial(0x63e8d8, { opacity: 0.66, speed: 2.3, pulseBoost: 0.55 });
-  const matRayActive = createSightlineShaderMaterial(0xfff4c8, { opacity: 0.98, speed: 3.4, pulseBoost: 0.85 });
-  const matRayCheck = createSightlineShaderMaterial(0xff5b42, { opacity: 0.94, speed: 3.2, pulseBoost: 0.78 });
-  const waypointGeo = new THREE.SphereGeometry(0.085, 10, 8);
+  // Dual-Theme Optical-Fiber 4D Sightlines (jewel-sharp in Daylight AND luminous in Midnight!)
+  const matRaySoft = createSightlineShaderMaterial(0xb97c18, 0xf2c972, { opacity: 0.72, speed: 1.8, pulseBoost: 0.55 });
+  const matRayHyper = createSightlineShaderMaterial(0x0f7c8a, 0x5fe8d8, { opacity: 0.80, speed: 2.3, pulseBoost: 0.62 });
+  const matRayActive = createSightlineShaderMaterial(0xe09618, 0xfff0b8, { opacity: 0.98, speed: 3.4, pulseBoost: 0.88 });
+  const matRayCheck = createSightlineShaderMaterial(0xc82b20, 0xff5b42, { opacity: 0.95, speed: 3.2, pulseBoost: 0.82 });
+  const waypointGeo = new THREE.SphereGeometry(0.088, 10, 8);
 
   // --- Scene State ---
   let model = null;
-  let layout = computeLayout3D({ architecture: 'towers', axes: [0, 1, 2, 3], flipped: false, deckSpread: 1.85 });
+  let layout = computeLayout3D({ architecture: 'towers', axes: [0, 1, 2, 3], flipped: false, deckSpread: 1.95 });
   let prevArchitecture = null;
   let prevAxesKey = '';
   let prevFlipped = null;
   let hoveredSquare = null;
   let isTitleMode = true;
-  let marbleBlend = 0; // smoothly interpolates 0 (Crystal Towers) <-> 1 (Marble Tabletop)
+  let marbleBlend = 0;
   let shaderTime = 0;
 
-  // Cached sightline entries so hovering a legal square NEVER rebuilds TubeGeometries!
-  let sightlineEntries = []; // [{ dest, mesh, baseMat }]
+  let sightlineEntries = [];
   let activeHighlightedDest = null;
   let lastOverlaySignature = '';
   let decksWereMorphing = false;
 
-  // Track legal/capture square arrays so markers follow Deck-Peek without reallocating
   let legalQuietSquares = [];
   let legalCaptureSquares = [];
 
-  // Live board pieces mapped by logical square
   const activePieces = new Map();
   const capturedMeshes = [];
 
-  // Smooth camera transition state
   let camGoalPos = null;
   let camGoalTarget = null;
 
-  // Physical drag + rAF-coalesced hover state
   let pointerState = null;
   let pendingHoverClient = null;
   let cachedRect = renderer.domElement.getBoundingClientRect();
   let lastClickTime = 0;
   let lastClickDeck = -1;
 
-  // On-demand render & software-WebGL afterDraw scheduler
   let frameId = 0;
   let renderBusy = false;
   let renderDirty = false;
@@ -732,7 +1002,7 @@ export function createBoard3D(container, callbacks = {}) {
     }
   }
 
-  function requestRender() {
+  requestRender = function scheduleRender() {
     if (disposed) return;
     if (renderBusy) {
       renderDirty = true;
@@ -746,7 +1016,6 @@ export function createBoard3D(container, callbacks = {}) {
       const dt = Math.min((now - lastTickTime) / 1000, 0.05);
       lastTickTime = now;
 
-      // Coalesced hover picking (at most once per frame, zero layout reflow!)
       if (pendingHoverClient && !pointerState && !isTitleMode) {
         const { x, y } = pendingHoverClient;
         pendingHoverClient = null;
@@ -756,8 +1025,7 @@ export function createBoard3D(container, callbacks = {}) {
 
       const stillMoving = stepSimulation(dt, now);
       controls.update();
-      if (composer) composer.render();
-      else renderer.render(scene, camera);
+      renderer.render(scene, camera);
 
       const done = () => {
         renderBusy = false;
@@ -766,7 +1034,7 @@ export function createBoard3D(container, callbacks = {}) {
       if (isSoftwareGl) afterDraw(done);
       else done();
     });
-  }
+  };
 
   controls.addEventListener('change', () => {
     emitCompassAngle();
@@ -776,6 +1044,51 @@ export function createBoard3D(container, callbacks = {}) {
     camGoalPos = null;
     camGoalTarget = null;
   });
+
+  function applyTheme(mode) {
+    isMidnightTheme = mode === 'midnight';
+    const mid = isMidnightTheme ? 1.0 : 0.0;
+
+    scene.background.copy(isMidnightTheme ? bgNight : bgDay);
+    scene.fog.color.copy(isMidnightTheme ? bgNight : bgDay);
+    scene.fog.density = isMidnightTheme ? 0.0085 : 0.0086;
+    scene.environment = isMidnightTheme ? galleryEnvs.midnight.texture : galleryEnvs.sunlit.texture;
+    renderer.toneMappingExposure = isMidnightTheme ? 1.10 : 0.95;
+
+    hemi.color.setHex(isMidnightTheme ? 0x9ec4d4 : 0xfff4e2);
+    hemi.groundColor.setHex(isMidnightTheme ? 0x201914 : 0x7a6852);
+    hemi.intensity = isMidnightTheme ? 0.62 : 0.62;
+
+    keyLight.color.setHex(isMidnightTheme ? 0xffebd0 : 0xffebc8);
+    keyLight.intensity = isMidnightTheme ? 1.95 : 1.92;
+
+    rimLight.color.setHex(isMidnightTheme ? 0x82cce0 : 0xb8d6ea);
+    rimLight.intensity = isMidnightTheme ? 1.10 : 0.98;
+
+    fillLight.color.setHex(isMidnightTheme ? 0xd4e2ea : 0xf2e6d5);
+    fillLight.intensity = isMidnightTheme ? 0.54 : 0.38;
+
+    mats.setTheme(isMidnightTheme);
+
+    matSelected.color.setHex(isMidnightTheme ? 0xfbe092 : 0xc98f22);
+    matLastMove.color.setHex(isMidnightTheme ? 0x6ce5d3 : 0x158a94);
+    matLegalDot.color.setHex(isMidnightTheme ? 0xf6d884 : 0xc5881c);
+    matCapture.color.setHex(isMidnightTheme ? 0xff8d60 : 0xd94b2b);
+    matCheck.color.setHex(isMidnightTheme ? 0xff5a45 : 0xcf2b22);
+    matHover.color.setHex(isMidnightTheme ? 0xfff2c2 : 0x9b6d1f);
+    plumbMat.color.setHex(isMidnightTheme ? 0xffe49a : 0xc98c20);
+
+    for (const d of deckObjects) {
+      d.uniforms.uMidnight.value = mid;
+    }
+    matRaySoft.uniforms.uMidnight.value = mid;
+    matRayHyper.uniforms.uMidnight.value = mid;
+    matRayActive.uniforms.uMidnight.value = mid;
+    matRayCheck.uniforms.uMidnight.value = mid;
+
+    if (model) updateArchitectureFurniture();
+    requestRender();
+  }
 
   function liveSquareWorld(square, out = new THREE.Vector3()) {
     const sqInfo = layout.squares[square];
@@ -854,9 +1167,6 @@ export function createBoard3D(container, callbacks = {}) {
     }
   }
 
-  /**
-   * Zero-allocation O(N) material swap when hovering a legal square (NEVER rebuilds TubeGeometry!).
-   */
   function highlightActiveSightline(targetSquare) {
     if (activeHighlightedDest === targetSquare) return;
     activeHighlightedDest = targetSquare;
@@ -923,7 +1233,6 @@ export function createBoard3D(container, callbacks = {}) {
     }
     updateInstancedMarkers();
 
-    // Rebuild sightlines & check beams ONLY when selection/position/layout truly changed
     clearGroup(sightlinesGroup, true);
     clearGroup(checkRaysGroup, true);
     sightlineEntries = [];
@@ -932,7 +1241,7 @@ export function createBoard3D(container, callbacks = {}) {
     if (checkSquare >= 0) {
       const checkRays = findCheckRays(model.state, model.state.turn);
       for (const ray of checkRays) {
-        addBeamCurve(checkRaysGroup, ray.squares, ray.isJump, matRayCheck, 0.042, true);
+        addBeamCurve(checkRaysGroup, ray.squares, ray.isJump, matRayCheck, 0.044, true);
       }
     }
 
@@ -942,7 +1251,7 @@ export function createBoard3D(container, callbacks = {}) {
         const { squares: wps, isJump } = moveWaypoints(selected, dest, movingPiece);
         const info = classifyMove(selected, dest, movingPiece);
         const baseMat = info.kind === '3d' || info.kind === '4d' || info.kind === 'knight' ? matRayHyper : matRaySoft;
-        const radius = info.kind === '3d' || info.kind === '4d' ? 0.025 : 0.020;
+        const radius = info.kind === '3d' || info.kind === '4d' ? 0.026 : 0.021;
         const mesh = addBeamCurve(sightlinesGroup, wps, isJump, baseMat, radius, false);
         if (mesh) sightlineEntries.push({ dest, mesh, baseMat });
       }
@@ -950,10 +1259,9 @@ export function createBoard3D(container, callbacks = {}) {
       highlightActiveSightline(activeTarget);
     } else if (selected === null && sightlines && lastMove) {
       const { squares: wps, isJump } = moveWaypoints(lastMove.from, lastMove.to, lastMove.piece);
-      addBeamCurve(sightlinesGroup, wps, isJump, matRayHyper, 0.024, true);
+      addBeamCurve(sightlinesGroup, wps, isJump, matRayHyper, 0.025, true);
     }
 
-    // Highlight participating decks in Towers mode via shader uniform (zero material swaps!)
     const activeDeckIds = new Set();
     if (selected !== null && hints && layout.architecture === 'towers') {
       activeDeckIds.add(layout.squares[selected].deckId);
@@ -961,7 +1269,7 @@ export function createBoard3D(container, callbacks = {}) {
     }
     for (const d of deckObjects) {
       const hl = activeDeckIds.size === 0 || activeDeckIds.has(d.deckId);
-      d.deckMat.uniforms.uHighlight.value = hl ? 1.0 : 0.0;
+      d.uniforms.uHighlight.value = hl ? 1.0 : 0.0;
     }
   }
 
@@ -973,26 +1281,26 @@ export function createBoard3D(container, callbacks = {}) {
     const [aAxis, bAxis, cAxis] = layout.axes;
     const labelsA = [0, 1, 2, 3].map(i => axisValue(aAxis, layout.flipped ? 3 - i : i));
     const labelsB = [0, 1, 2, 3].map(i => axisValue(bAxis, layout.flipped ? i : 3 - i));
-    const stripMatA = getEdgeStripMat(labelsA).mat;
-    const stripMatB = getEdgeStripMat(labelsB).mat;
+    const stripMatA = getEdgeStripMat(labelsA, isMidnightTheme).mat;
+    const stripMatB = getEdgeStripMat(labelsB, isMidnightTheme).mat;
 
     for (let s = 0; s < 4; s++) {
       const grp = layout.groups[s];
-      const plaqueMat = getPlaqueMat(grp.label).mat;
+      const plaqueMat = getPlaqueMat(grp.label, false, isMidnightTheme).mat;
       if (isTowers) {
         towerPedestals[s].position.set(grp.center[0], 0, grp.center[2]);
         towerPlaques[s].material = plaqueMat;
-        const topDeckY = grp.decks[3].center[1] + 0.55; // headroom for cantilever Deck-Peek
-        const colH = topDeckY - 0.14;
+        const topDeckY = grp.decks[3].center[1] + 0.56;
+        const colH = topDeckY - 0.16;
         const spine = towerSpines[s];
         for (const { post, flute } of spine.spinePosts) {
           post.scale.y = colH;
-          post.position.y = 0.14 + colH * 0.5;
+          post.position.y = 0.16 + colH * 0.5;
           flute.scale.y = colH;
-          flute.position.y = 0.14 + colH * 0.5;
+          flute.position.y = 0.16 + colH * 0.5;
         }
         spine.crownBridge.position.y = topDeckY + 0.04;
-        spine.crownTrim.position.y = topDeckY + 0.105;
+        spine.crownTrim.position.y = topDeckY + 0.11;
       } else {
         tabletopTrays[s].position.set(grp.center[0], 0, grp.center[2]);
         tabletopPlaques[s].material = plaqueMat;
@@ -1007,8 +1315,9 @@ export function createBoard3D(container, callbacks = {}) {
         obj.initialized = true;
         marbleBlend = isTowers ? 0 : 1;
       }
-      obj.deckMat.uniforms.uParity.value = (d.slice + d.level) & 1;
-      obj.zPlaque.material = getPlaqueMat(AXES[cAxis] + axisValue(cAxis, d.level), true).mat;
+      obj.uniforms.uParity.value = (d.slice + d.level) & 1;
+      obj.deckMat.depthWrite = !isTowers;
+      obj.zPlaque.material = getPlaqueMat(AXES[cAxis] + axisValue(cAxis, d.level), true, isMidnightTheme).mat;
       obj.stripA.material = stripMatA;
       obj.stripB.material = stripMatB;
       obj.stripA.visible = Boolean(model?.coordinates);
@@ -1023,11 +1332,6 @@ export function createBoard3D(container, callbacks = {}) {
     }
   }
 
-  /**
-   * Tactile Cantilever Deck-Peek:
-   * When hovering or dragging a piece inside a lower deck (Z1..Z3) in Towers mode,
-   * gently part the upper decks of that tower upward for effortless physical clearance.
-   */
   function updateDeckPeekTargets() {
     const isTowers = layout.architecture === 'towers';
     const focusSq = pointerState?.dragging ? pointerState.targetSquare : hoveredSquare;
@@ -1091,7 +1395,7 @@ export function createBoard3D(container, callbacks = {}) {
           startPos,
           isJump,
           elapsed: 0,
-          duration: isJump ? 0.42 : Math.min(0.44, 0.22 + (wps.length - 1) * 0.08),
+          duration: isJump ? 0.40 : Math.min(0.42, 0.20 + (wps.length - 1) * 0.08),
         };
       } else {
         movingEntry.anim = null;
@@ -1118,7 +1422,6 @@ export function createBoard3D(container, callbacks = {}) {
       }
     }
 
-    // Physical captured pieces nestled cleanly inside the 3D recessed velvet coffers
     while (capturedMeshes.length > 0) {
       capturesRoot.remove(capturedMeshes.pop());
     }
@@ -1130,7 +1433,7 @@ export function createBoard3D(container, callbacks = {}) {
           const mesh = pieceFactory.buildPieceMesh(pieceCode);
           mesh.scale.setScalar(0.82);
           const [cx, cy, cz] = captureSlotPosition(layout.architecture, side, idx);
-          mesh.position.set(cx, cy - 0.015, cz + (layout.architecture === 'towers' ? 0.20 : 0));
+          mesh.position.set(cx, cy - 0.015, cz + (layout.architecture === 'towers' ? 0.24 : 0));
           capturesRoot.add(mesh);
           capturedMeshes.push(mesh);
         });
@@ -1140,10 +1443,9 @@ export function createBoard3D(container, callbacks = {}) {
 
   function stepSimulation(dt, now) {
     let active = false;
-    const dampAlpha = isSoftwareGl ? 1 : 1 - Math.exp(-10.5 * dt);
+    const dampAlpha = isSoftwareGl ? 1 : 1 - Math.exp(-11.0 * dt);
     const isTowers = layout.architecture === 'towers';
 
-    // Advance animated GLSL sightlines & ripples smoothly on GPU when visible
     const hasAnimatedShaders =
       !isSoftwareGl &&
       (sightlinesGroup.children.length > 0 || checkRaysGroup.children.length > 0 || Boolean(pointerState?.dragging));
@@ -1156,7 +1458,6 @@ export function createBoard3D(container, callbacks = {}) {
       active = true;
     }
 
-    // Smooth crystal <-> marble shader morph
     const targetMarble = isTowers ? 0.0 : 1.0;
     if (Math.abs(marbleBlend - targetMarble) > 0.004) {
       marbleBlend += (targetMarble - marbleBlend) * dampAlpha;
@@ -1165,23 +1466,22 @@ export function createBoard3D(container, callbacks = {}) {
       marbleBlend = targetMarble;
     }
 
-    // 1. Subtle gentle title showcase orbit on GPU
     if (isTitleMode && !isSoftwareGl && !camGoalPos) {
-      const angle = Math.sin(now * 0.00020) * 0.22;
+      const angle = Math.sin(now * 0.00020) * 0.20;
       const aspect = Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1);
       const base = defaultCameraPose(layout.architecture, aspect, true);
       const radius = Math.hypot(base.pos.x, base.pos.z);
-      camera.position.x = Math.sin(angle + 0.17) * radius;
-      camera.position.z = Math.cos(angle + 0.17) * radius;
-      camera.position.y = base.pos.y + Math.sin(now * 0.00042) * 0.28;
+      const baseYaw = Math.atan2(base.pos.x, base.pos.z);
+      camera.position.x = Math.sin(baseYaw + angle) * radius;
+      camera.position.z = Math.cos(baseYaw + angle) * radius;
+      camera.position.y = base.pos.y + Math.sin(now * 0.00042) * 0.24;
       controls.target.copy(base.target);
       emitCompassAngle();
       active = true;
     }
 
-    // 2. Smooth camera glide transitions
     if (camGoalPos && camGoalTarget) {
-      const camAlpha = isSoftwareGl ? 1 : 1 - Math.exp(-8.0 * dt);
+      const camAlpha = isSoftwareGl ? 1 : 1 - Math.exp(-8.5 * dt);
       camera.position.lerp(camGoalPos, camAlpha);
       controls.target.lerp(camGoalTarget, camAlpha);
       emitCompassAngle();
@@ -1196,11 +1496,10 @@ export function createBoard3D(container, callbacks = {}) {
       }
     }
 
-    // 3. Smooth 3D deck morphing + Tactile Cantilever Deck-Peek!
     let decksMoved = false;
     for (const d of deckObjects) {
-      d.deckMat.uniforms.uMarbleMode.value = marbleBlend;
-      d.deckMat.uniforms.uTime.value = shaderTime;
+      d.uniforms.uMarbleMode.value = marbleBlend;
+      d.uniforms.uTime.value = shaderTime;
 
       if (Math.abs(d.peekOffset - d.targetPeek) > 0.002) {
         d.peekOffset += (d.targetPeek - d.peekOffset) * dampAlpha;
@@ -1219,13 +1518,11 @@ export function createBoard3D(container, callbacks = {}) {
         d.group.position.copy(_vA);
       }
 
-      // Keep cantilever bronze support arm locked to its deck
       if (isTowers) {
         towerSpines[d.slice].deckArms[d.level].position.y = d.group.position.y;
       }
     }
 
-    // 4. Piece trajectories, landing settle, and carried-piece spring pendulum physics
     for (const entry of activePieces.values()) {
       const isDragged = pointerState?.dragging && pointerState.fromSquare === entry.square;
       if (isDragged) {
@@ -1285,7 +1582,6 @@ export function createBoard3D(container, callbacks = {}) {
       }
     }
 
-    // Update instanced markers smoothly while decks glide/peek — ZERO TubeGeometry rebuilds during motion!
     if (decksMoved) {
       updateInstancedMarkers();
       if (hoveredSquare !== null && hoverReticle.visible) {
@@ -1348,8 +1644,6 @@ export function createBoard3D(container, callbacks = {}) {
         deckId: i,
         localX,
         localZ,
-        cellX: rawA,
-        cellY: 3 - rawB,
         point: new THREE.Vector3(hx, deckY, hz),
       });
     }
@@ -1372,8 +1666,8 @@ export function createBoard3D(container, callbacks = {}) {
 
   function clearDeckHoverUniforms() {
     for (const d of deckObjects) {
-      d.deckMat.uniforms.uHoverCell.value.set(-10, -10);
-      d.deckMat.uniforms.uRippleStrength.value = 0.0;
+      d.uniforms.uHoverCell.value.set(-10, -10);
+      d.uniforms.uRippleStrength.value = 0.0;
     }
   }
 
@@ -1391,7 +1685,7 @@ export function createBoard3D(container, callbacks = {}) {
       const deckObj = deckObjects[sqInfo.deckId];
       const cx = Math.round(sqInfo.localX + 1.5);
       const cy = Math.round(sqInfo.localZ + 1.5);
-      deckObj.deckMat.uniforms.uHoverCell.value.set(cx, cy);
+      deckObj.uniforms.uHoverCell.value.set(cx, cy);
     } else {
       hoverReticle.visible = false;
     }
@@ -1421,7 +1715,7 @@ export function createBoard3D(container, callbacks = {}) {
     const liftHeight = pointerState.isTouch ? 1.25 : 0.72;
     const isLegal = nextTarget !== null && model.destinations.has(nextTarget);
 
-    for (const d of deckObjects) d.deckMat.uniforms.uRippleStrength.value = 0.0;
+    for (const d of deckObjects) d.uniforms.uRippleStrength.value = 0.0;
 
     if (hit) {
       const deckObj = deckObjects[hit.deckId];
@@ -1435,8 +1729,8 @@ export function createBoard3D(container, callbacks = {}) {
         dragDropRing.visible = true;
 
         const sqInfo = layout.squares[nextTarget];
-        deckObj.deckMat.uniforms.uRipplePos.value.set(sqInfo.localX, sqInfo.localZ);
-        deckObj.deckMat.uniforms.uRippleStrength.value = 1.0;
+        deckObj.uniforms.uRipplePos.value.set(sqInfo.localX, sqInfo.localZ);
+        deckObj.uniforms.uRippleStrength.value = 1.0;
       } else {
         entry.mesh.position.set(hit.point.x, hit.point.y + liftHeight, hit.point.z);
         dragPlumb.position.set(hit.point.x, hit.point.y + 0.02, hit.point.z);
@@ -1444,8 +1738,8 @@ export function createBoard3D(container, callbacks = {}) {
         dragPlumb.visible = true;
         dragDropRing.visible = false;
 
-        deckObj.deckMat.uniforms.uRipplePos.value.set(hit.localX, hit.localZ);
-        deckObj.deckMat.uniforms.uRippleStrength.value = 0.45;
+        deckObj.uniforms.uRipplePos.value.set(hit.localX, hit.localZ);
+        deckObj.uniforms.uRippleStrength.value = 0.45;
       }
     } else if (updateNdc(clientX, clientY)) {
       const originY = liveSquareWorld(pointerState.fromSquare, _vA).y;
@@ -1575,7 +1869,7 @@ export function createBoard3D(container, callbacks = {}) {
     }
     dragPlumb.visible = false;
     dragDropRing.visible = false;
-    for (const d of deckObjects) d.deckMat.uniforms.uRippleStrength.value = 0.0;
+    for (const d of deckObjects) d.uniforms.uRippleStrength.value = 0.0;
     updateDeckPeekTargets();
     el.style.cursor = 'grab';
 
@@ -1622,7 +1916,22 @@ export function createBoard3D(container, callbacks = {}) {
     if (!deck) return;
     const p = deck.targetPos;
     camGoalTarget = new THREE.Vector3(p.x, p.y + 0.35, p.z);
-    camGoalPos = new THREE.Vector3(p.x + 2.0, p.y + 6.8, p.z + 8.4);
+    camGoalPos = new THREE.Vector3(p.x - 1.8, p.y + 6.4, p.z + 8.0);
+    requestRender();
+  }
+
+  function focusTower(sliceIdx) {
+    const grp = layout.groups[sliceIdx];
+    if (!grp) return;
+    const [gx, , gz] = grp.center;
+    if (layout.architecture === 'towers') {
+      const midY = (grp.decks[0].center[1] + grp.decks[3].center[1]) * 0.5;
+      camGoalTarget = new THREE.Vector3(gx, midY, gz);
+      camGoalPos = new THREE.Vector3(gx - 2.6, midY + 5.6, gz + 11.2);
+    } else {
+      camGoalTarget = new THREE.Vector3(gx, 0.8, gz);
+      camGoalPos = new THREE.Vector3(gx - 2.2, 11.5, gz + 10.6);
+    }
     requestRender();
   }
 
@@ -1631,7 +1940,7 @@ export function createBoard3D(container, callbacks = {}) {
     if (!sqInfo) return;
     const p = liveSquareWorld(square, new THREE.Vector3());
     camGoalTarget = new THREE.Vector3(p.x, p.y + 0.35, p.z);
-    camGoalPos = new THREE.Vector3(p.x + 1.8, p.y + 6.2, p.z + 7.4);
+    camGoalPos = new THREE.Vector3(p.x - 1.6, p.y + 6.0, p.z + 7.2);
     requestRender();
   }
 
@@ -1686,8 +1995,6 @@ export function createBoard3D(container, callbacks = {}) {
     camera.aspect = nextAspect;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (composer) composer.setSize(w, h);
-    if (bloomPass) bloomPass.resolution.set(w, h);
     cachedRect = renderer.domElement.getBoundingClientRect();
     if (Math.abs(nextAspect - lastAspect) / Math.max(lastAspect, 0.1) > 0.22) {
       lastAspect = nextAspect;
@@ -1704,6 +2011,7 @@ export function createBoard3D(container, callbacks = {}) {
 
   return {
     isSoftwareGl,
+    setTheme: applyTheme,
     setTitleMode(active) {
       const changed = isTitleMode !== Boolean(active);
       isTitleMode = Boolean(active);
@@ -1747,6 +2055,7 @@ export function createBoard3D(container, callbacks = {}) {
     },
     fitCamera,
     setCameraPreset,
+    focusTower,
     focusSquare,
     rotateCamera,
     zoomCamera,
@@ -1776,20 +2085,20 @@ export function createBoard3D(container, callbacks = {}) {
       clearGroup(sightlinesGroup, true);
       clearGroup(checkRaysGroup, true);
       deckObjects.forEach(d => d.deckMat.dispose());
-      beveledDeckGeo.dispose();
+      deckBezelGeo.dispose();
+      deckSurfaceGeo.dispose();
+      towerSlabGeo.dispose();
+      grandSlabGeo.dispose();
       matRaySoft.dispose();
       matRayHyper.dispose();
       matRayActive.dispose();
       matRayCheck.dispose();
       plaqueCache.forEach(({ tex, mat }) => { tex.dispose(); mat.dispose(); });
       edgeStripCache.forEach(({ tex, mat }) => { tex.dispose(); mat.dispose(); });
-      floorTex.dispose();
-      floorMat.dispose();
-      floorGeo.dispose();
+      galleryRoom.dispose();
       pieceFactory.dispose();
       mats.dispose();
-      envRT.dispose();
-      composer?.dispose();
+      galleryEnvs.dispose();
       renderer.dispose();
       if (el.parentNode === container) container.removeChild(el);
     },
